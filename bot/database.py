@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from typing import Literal
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "finance_assistant.db"
+
+TransactionType = Literal["expense", "income"]
 
 DEFAULT_CATEGORIES = [
     "Продукты",
@@ -57,8 +60,21 @@ def init_db() -> None:
         )
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                type TEXT NOT NULL CHECK(type IN ('expense', 'income')),
+                amount REAL NOT NULL CHECK(amount > 0),
+                category_id INTEGER NOT NULL,
+                comment TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(category_id) REFERENCES categories(id)
+            )
+            """
+        )
+        connection.execute(
+            """
             INSERT INTO app_meta (key, value)
-            VALUES ('schema_version', '2')
+            VALUES ('schema_version', '3')
             ON CONFLICT(key) DO UPDATE SET
                 value = excluded.value,
                 updated_at = CURRENT_TIMESTAMP
@@ -83,11 +99,15 @@ def get_db_status() -> dict[str, str]:
         category_count = connection.execute(
             "SELECT COUNT(*) AS count FROM categories WHERE is_active = 1"
         ).fetchone()
+        transaction_count = connection.execute(
+            "SELECT COUNT(*) AS count FROM transactions"
+        ).fetchone()
 
     return {
         "path": str(DB_PATH),
         "schema_version": row["value"] if row else "unknown",
         "category_count": str(category_count["count"] if category_count else 0),
+        "transaction_count": str(transaction_count["count"] if transaction_count else 0),
     }
 
 
@@ -122,3 +142,111 @@ def add_category(name: str) -> bool:
             return True
         except sqlite3.IntegrityError:
             return False
+
+
+def find_category_id(category_name: str) -> int | None:
+    normalized_name = " ".join(category_name.strip().split())
+    if not normalized_name:
+        return None
+
+    init_db()
+    with get_connection() as connection:
+        row = connection.execute(
+            """
+            SELECT id
+            FROM categories
+            WHERE lower(name) = lower(?) AND is_active = 1
+            """,
+            (normalized_name,),
+        ).fetchone()
+
+    return int(row["id"]) if row else None
+
+
+def add_transaction(
+    transaction_type: TransactionType,
+    amount: float,
+    category_name: str,
+    comment: str | None = None,
+) -> int:
+    if transaction_type not in ("expense", "income"):
+        raise ValueError("Invalid transaction type")
+    if amount <= 0:
+        raise ValueError("Amount must be positive")
+
+    category_id = find_category_id(category_name)
+    if category_id is None:
+        raise ValueError(f"Unknown category: {category_name}")
+
+    normalized_comment = " ".join((comment or "").strip().split()) or None
+
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            INSERT INTO transactions (type, amount, category_id, comment)
+            VALUES (?, ?, ?, ?)
+            """,
+            (transaction_type, amount, category_id, normalized_comment),
+        )
+        connection.commit()
+        return int(cursor.lastrowid)
+
+
+def list_recent_transactions(limit: int = 10) -> list[dict[str, str]]:
+    init_db()
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT
+                t.id,
+                t.type,
+                t.amount,
+                c.name AS category,
+                COALESCE(t.comment, '') AS comment,
+                t.created_at
+            FROM transactions t
+            JOIN categories c ON c.id = t.category_id
+            ORDER BY t.id DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+
+    return [dict(row) for row in rows]
+
+
+def get_report() -> dict[str, object]:
+    init_db()
+    with get_connection() as connection:
+        totals = connection.execute(
+            """
+            SELECT type, COALESCE(SUM(amount), 0) AS total
+            FROM transactions
+            GROUP BY type
+            """
+        ).fetchall()
+        by_category = connection.execute(
+            """
+            SELECT c.name AS category, COALESCE(SUM(t.amount), 0) AS total
+            FROM transactions t
+            JOIN categories c ON c.id = t.category_id
+            WHERE t.type = 'expense'
+            GROUP BY c.name
+            ORDER BY total DESC
+            """
+        ).fetchall()
+
+    income_total = 0.0
+    expense_total = 0.0
+    for row in totals:
+        if row["type"] == "income":
+            income_total = float(row["total"])
+        elif row["type"] == "expense":
+            expense_total = float(row["total"])
+
+    return {
+        "income_total": income_total,
+        "expense_total": expense_total,
+        "balance": income_total - expense_total,
+        "expenses_by_category": [dict(row) for row in by_category],
+    }
