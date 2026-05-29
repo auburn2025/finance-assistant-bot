@@ -1,0 +1,3 @@
+"""
+Finance Assistant Bot package.
+"""

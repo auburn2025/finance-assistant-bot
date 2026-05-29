@@ -1,0 +1,28 @@
+import asyncio
+import logging
+
+from aiogram import Bot, Dispatcher
+
+from bot.config import load_settings
+from bot.handlers import router
+
+
+async def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+    settings = load_settings()
+
+    bot = Bot(token=settings.bot_token)
+    dispatcher = Dispatcher()
+    dispatcher.include_router(router)
+
+    logging.info("Finance Assistant Bot started")
+
+    await dispatcher.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
