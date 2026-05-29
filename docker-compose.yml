@@ -1,0 +1,11 @@
+services:
+  finance-assistant-bot:
+    build: .
+    container_name: finance-assistant-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./credentials.json:/app/credentials.json:ro
+      - ./token.json:/app/token.json
