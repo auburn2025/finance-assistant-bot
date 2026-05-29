@@ -29,6 +29,15 @@ DEFAULT_CATEGORIES = [
     "Прочее",
 ]
 
+DEFAULT_REGULAR_PAYMENTS = [
+    ("Распределить зарплату", 10, None, "Прочее"),
+    ("Загрузить выписки и разобрать бюджет", 11, None, "Прочее"),
+    ("Снять / передать показания: газ, вода, свет", 23, None, "Коммунальные услуги: свет, вода, мусор"),
+    ("Проверить деньги на кредит и сделать перевод в Альфа-Банк", 25, 11000.0, "Кредит"),
+    ("Оплатить коммунальные услуги", 27, 3250.0, "Коммунальные услуги: свет, вода, мусор"),
+    ("Платёж по кредиту Альфа-Банк", 27, 11000.0, "Кредит"),
+]
+
 
 def get_connection() -> sqlite3.Connection:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -73,8 +82,23 @@ def init_db() -> None:
         )
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS regular_payments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL UNIQUE,
+                day_of_month INTEGER NOT NULL CHECK(day_of_month BETWEEN 1 AND 31),
+                amount REAL,
+                category_id INTEGER,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                last_paid_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(category_id) REFERENCES categories(id)
+            )
+            """
+        )
+        connection.execute(
+            """
             INSERT INTO app_meta (key, value)
-            VALUES ('schema_version', '3')
+            VALUES ('schema_version', '4')
             ON CONFLICT(key) DO UPDATE SET
                 value = excluded.value,
                 updated_at = CURRENT_TIMESTAMP
@@ -87,6 +111,18 @@ def init_db() -> None:
             """,
             [(name,) for name in DEFAULT_CATEGORIES],
         )
+        for title, day, amount, category in DEFAULT_REGULAR_PAYMENTS:
+            category_id = connection.execute(
+                "SELECT id FROM categories WHERE name = ?",
+                (category,),
+            ).fetchone()["id"]
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO regular_payments (title, day_of_month, amount, category_id)
+                VALUES (?, ?, ?, ?)
+                """,
+                (title, day, amount, category_id),
+            )
         connection.commit()
 
 
@@ -102,12 +138,16 @@ def get_db_status() -> dict[str, str]:
         transaction_count = connection.execute(
             "SELECT COUNT(*) AS count FROM transactions"
         ).fetchone()
+        regular_count = connection.execute(
+            "SELECT COUNT(*) AS count FROM regular_payments WHERE is_active = 1"
+        ).fetchone()
 
     return {
         "path": str(DB_PATH),
         "schema_version": row["value"] if row else "unknown",
         "category_count": str(category_count["count"] if category_count else 0),
         "transaction_count": str(transaction_count["count"] if transaction_count else 0),
+        "regular_count": str(regular_count["count"] if regular_count else 0),
     }
 
 
@@ -250,3 +290,73 @@ def get_report() -> dict[str, object]:
         "balance": income_total - expense_total,
         "expenses_by_category": [dict(row) for row in by_category],
     }
+
+
+def list_regular_payments() -> list[dict[str, str]]:
+    init_db()
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT
+                rp.id,
+                rp.title,
+                rp.day_of_month,
+                rp.amount,
+                COALESCE(c.name, '') AS category,
+                COALESCE(rp.last_paid_at, '') AS last_paid_at
+            FROM regular_payments rp
+            LEFT JOIN categories c ON c.id = rp.category_id
+            WHERE rp.is_active = 1
+            ORDER BY rp.day_of_month, rp.id
+            """
+        ).fetchall()
+
+    return [dict(row) for row in rows]
+
+
+def add_regular_payment(
+    title: str,
+    day_of_month: int,
+    amount: float | None,
+    category_name: str | None,
+) -> int:
+    normalized_title = " ".join(title.strip().split())
+    if not normalized_title:
+        raise ValueError("Title is empty")
+    if day_of_month < 1 or day_of_month > 31:
+        raise ValueError("Day must be between 1 and 31")
+    if amount is not None and amount <= 0:
+        raise ValueError("Amount must be positive")
+
+    category_id = None
+    if category_name:
+        category_id = find_category_id(category_name)
+        if category_id is None:
+            raise ValueError(f"Unknown category: {category_name}")
+
+    init_db()
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            INSERT INTO regular_payments (title, day_of_month, amount, category_id)
+            VALUES (?, ?, ?, ?)
+            """,
+            (normalized_title, day_of_month, amount, category_id),
+        )
+        connection.commit()
+        return int(cursor.lastrowid)
+
+
+def mark_regular_paid(regular_payment_id: int) -> bool:
+    init_db()
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            UPDATE regular_payments
+            SET last_paid_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND is_active = 1
+            """,
+            (regular_payment_id,),
+        )
+        connection.commit()
+        return cursor.rowcount > 0
