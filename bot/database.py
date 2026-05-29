@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import sqlite3
 from pathlib import Path
 from typing import Literal
@@ -7,6 +8,8 @@ from typing import Literal
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "finance_assistant.db"
+CONFIG_DIR = PROJECT_ROOT / "config"
+CLASSIFICATION_RULES_CSV_PATH = CONFIG_DIR / "classification_rules.csv"
 
 TransactionType = Literal["expense", "income"]
 
@@ -458,6 +461,57 @@ def add_classification_rule(keyword: str, category_name: str) -> int | None:
             return int(cursor.lastrowid)
         except sqlite3.IntegrityError:
             return None
+
+
+def import_classification_rules_from_csv(csv_path: Path | None = None) -> dict[str, int]:
+    path = csv_path or CLASSIFICATION_RULES_CSV_PATH
+    if not path.exists():
+        raise FileNotFoundError(f"Classification rules CSV not found: {path}")
+
+    imported_count = 0
+    skipped_count = 0
+
+    init_db()
+    with get_connection() as connection:
+        connection.execute("DELETE FROM classification_rules")
+        connection.execute("DELETE FROM sqlite_sequence WHERE name = 'classification_rules'")
+
+        with path.open("r", encoding="utf-8-sig", newline="") as file:
+            reader = csv.DictReader(file)
+            required_columns = {"keyword", "category"}
+            if not reader.fieldnames or not required_columns.issubset(set(reader.fieldnames)):
+                raise ValueError("CSV must contain columns: keyword, category")
+
+            for row in reader:
+                keyword = " ".join((row.get("keyword") or "").strip().split())
+                category = " ".join((row.get("category") or "").strip().split())
+                if not keyword or not category:
+                    skipped_count += 1
+                    continue
+
+                category_row = connection.execute(
+                    "SELECT id FROM categories WHERE lower(name) = lower(?) AND is_active = 1",
+                    (category,),
+                ).fetchone()
+                if category_row is None:
+                    skipped_count += 1
+                    continue
+
+                connection.execute(
+                    """
+                    INSERT INTO classification_rules (keyword, category_id)
+                    VALUES (?, ?)
+                    """,
+                    (keyword, category_row["id"]),
+                )
+                imported_count += 1
+
+        connection.commit()
+
+    return {
+        "imported_count": imported_count,
+        "skipped_count": skipped_count,
+    }
 
 
 def classify_text(text: str) -> str:
