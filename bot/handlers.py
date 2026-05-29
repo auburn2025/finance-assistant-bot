@@ -6,11 +6,14 @@ from aiogram.types import Message
 
 from bot.database import (
     add_category,
+    add_regular_payment,
     add_transaction,
     get_db_status,
     get_report,
     list_categories,
     list_recent_transactions,
+    list_regular_payments,
+    mark_regular_paid,
 )
 
 router = Router()
@@ -24,7 +27,9 @@ def parse_amount(raw_value: str) -> float:
     return amount
 
 
-def format_money(value: float) -> str:
+def format_money(value: float | None) -> str:
+    if value is None:
+        return "без суммы"
     return f"{value:,.2f}".replace(",", " ").replace(".", ",") + " ₽"
 
 
@@ -37,6 +42,19 @@ def parse_transaction_command(text: str) -> tuple[float, str, str | None]:
     category = parts[2]
     comment = parts[3] if len(parts) > 3 else None
     return amount, category, comment
+
+
+def parse_regular_add_command(text: str) -> tuple[int, float | None, str | None, str]:
+    parts = text.split(maxsplit=4)
+    if len(parts) < 5:
+        raise ValueError("Not enough arguments")
+
+    day = int(parts[1])
+    amount_raw = parts[2]
+    amount = None if amount_raw in ("-", "нет", "none") else parse_amount(amount_raw)
+    category = None if parts[3] in ("-", "нет", "none") else parts[3]
+    title = parts[4]
+    return day, amount, category, title
 
 
 @router.message(Command("start"))
@@ -52,7 +70,10 @@ async def cmd_start(message: Message) -> None:
         "/expense <сумма> <категория> <комментарий> — добавить расход\n"
         "/income <сумма> <категория> <комментарий> — добавить доход\n"
         "/transactions — последние операции\n"
-        "/report — текущий отчёт"
+        "/report — текущий отчёт\n"
+        "/regular — регулярные платежи\n"
+        "/regular_paid <id> — отметить регулярный платёж\n"
+        "/regular_add <день> <сумма|- > <категория|- > <название> — добавить регулярный платёж"
     )
 
 
@@ -69,11 +90,16 @@ async def cmd_help(message: Message) -> None:
         "/expense <сумма> <категория> <комментарий> — добавить расход\n"
         "/income <сумма> <категория> <комментарий> — добавить доход\n"
         "/transactions — последние операции\n"
-        "/report — отчёт по доходам и расходам\n\n"
+        "/report — отчёт по доходам и расходам\n"
+        "/regular — показать регулярные платежи\n"
+        "/regular_paid <id> — отметить регулярный платёж выполненным\n"
+        "/regular_add <день> <сумма|- > <категория|- > <название> — добавить регулярный платёж\n\n"
         "Примеры:\n"
         "/expense 1500 Продукты Магнит\n"
         "/expense 11000 Кредит Альфа\n"
-        "/income 124200 Прочее Зарплата"
+        "/income 124200 Прочее Зарплата\n"
+        "/regular_paid 6\n"
+        "/regular_add 15 500 Интернет Оплата хостинга"
     )
 
 
@@ -91,6 +117,7 @@ async def cmd_db(message: Message) -> None:
         f"Schema: {status['schema_version']}\n"
         f"Categories: {status['category_count']}\n"
         f"Transactions: {status['transaction_count']}\n"
+        f"Regular: {status['regular_count']}\n"
         f"Path: {status['path']}"
     )
 
@@ -210,6 +237,76 @@ async def cmd_report(message: Message) -> None:
         f"Баланс: {format_money(float(report['balance']))}\n\n"
         "Расходы по категориям:\n"
         + "\n".join(category_lines)
+    )
+
+
+@router.message(Command("regular"))
+async def cmd_regular(message: Message) -> None:
+    payments = list_regular_payments()
+    if not payments:
+        await message.answer("Регулярных платежей пока нет.")
+        return
+
+    lines = []
+    for item in payments:
+        amount = format_money(float(item["amount"])) if item["amount"] is not None else "без суммы"
+        last_paid = item["last_paid_at"] or "не отмечено"
+        category = item["category"] or "без категории"
+        lines.append(
+            f"#{item['id']} — {item['day_of_month']} число — {item['title']}\n"
+            f"   Сумма: {amount}; Категория: {category}; Последнее выполнение: {last_paid}"
+        )
+
+    await message.answer("Регулярные платежи:\n\n" + "\n".join(lines))
+
+
+@router.message(Command("regular_paid"))
+async def cmd_regular_paid(message: Message) -> None:
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) < 2:
+        await message.answer(
+            "Укажи id регулярного платежа.\n\n"
+            "Пример:\n"
+            "/regular_paid 6"
+        )
+        return
+
+    try:
+        payment_id = int(parts[1])
+    except ValueError:
+        await message.answer("id должен быть числом.")
+        return
+
+    updated = mark_regular_paid(payment_id)
+    if updated:
+        await message.answer(f"Регулярный платёж #{payment_id} отмечен выполненным.")
+    else:
+        await message.answer(f"Регулярный платёж #{payment_id} не найден.")
+
+
+@router.message(Command("regular_add"))
+async def cmd_regular_add(message: Message) -> None:
+    try:
+        day, amount, category, title = parse_regular_add_command(message.text or "")
+        payment_id = add_regular_payment(title, day, amount, category)
+    except ValueError as error:
+        await message.answer(
+            "Не удалось добавить регулярный платёж.\n\n"
+            "Формат:\n"
+            "/regular_add <день> <сумма|- > <категория|- > <название>\n\n"
+            "Примеры:\n"
+            "/regular_add 15 500 Интернет Оплата хостинга\n"
+            "/regular_add 11 - Прочее Разобрать выписки\n\n"
+            f"Ошибка: {error}"
+        )
+        return
+
+    await message.answer(
+        f"Регулярный платёж добавлен #{payment_id}\n"
+        f"День месяца: {day}\n"
+        f"Сумма: {format_money(amount)}\n"
+        f"Категория: {category or '-'}\n"
+        f"Название: {title}"
     )
 
 
