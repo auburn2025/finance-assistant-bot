@@ -38,6 +38,32 @@ DEFAULT_REGULAR_PAYMENTS = [
     ("Платёж по кредиту Альфа-Банк", 27, 11000.0, "Кредит"),
 ]
 
+DEFAULT_CLASSIFICATION_RULES = [
+    ("Ozon Банк", "Ozon"),
+    ("Ozon", "Ozon"),
+    ("Госуслуги", "Штрафы"),
+    ("Ростелеком", "Интернет"),
+    ("Билайн", "Мобильная связь"),
+    ("Yota", "Мобильная связь"),
+    ("Газпром АЗС", "Автомобиль / бензин"),
+    ("Пушистый Друг", "Животные"),
+    ("Астраханские аптеки", "Аптеки / медицина"),
+    ("Аптека QR", "Аптеки / медицина"),
+    ("Аптека", "Аптеки / медицина"),
+    ("Пятёрочка", "Продукты"),
+    ("Пятерочка", "Продукты"),
+    ("Магнит", "Продукты"),
+    ("Лента", "Продукты"),
+    ("Пекарня Любимая", "Продукты"),
+    ("Казимагомедов", "Дом / стройматериалы"),
+    ("Казимагомедов М.А.", "Дом / стройматериалы"),
+    ("ИП Петросян", "Дом / стройматериалы"),
+    ("ИП Петросян О.К.", "Дом / стройматериалы"),
+    ("OnliPay", "Цифровые сервисы"),
+    ("OpenAI", "Цифровые сервисы"),
+    ("ChatGPT Plus", "Цифровые сервисы"),
+]
+
 
 def get_connection() -> sqlite3.Connection:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -97,8 +123,20 @@ def init_db() -> None:
         )
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS classification_rules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                keyword TEXT NOT NULL UNIQUE,
+                category_id INTEGER NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(category_id) REFERENCES categories(id)
+            )
+            """
+        )
+        connection.execute(
+            """
             INSERT INTO app_meta (key, value)
-            VALUES ('schema_version', '4')
+            VALUES ('schema_version', '5')
             ON CONFLICT(key) DO UPDATE SET
                 value = excluded.value,
                 updated_at = CURRENT_TIMESTAMP
@@ -123,6 +161,18 @@ def init_db() -> None:
                 """,
                 (title, day, amount, category_id),
             )
+        for keyword, category in DEFAULT_CLASSIFICATION_RULES:
+            category_id = connection.execute(
+                "SELECT id FROM categories WHERE name = ?",
+                (category,),
+            ).fetchone()["id"]
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO classification_rules (keyword, category_id)
+                VALUES (?, ?)
+                """,
+                (keyword, category_id),
+            )
         connection.commit()
 
 
@@ -141,6 +191,9 @@ def get_db_status() -> dict[str, str]:
         regular_count = connection.execute(
             "SELECT COUNT(*) AS count FROM regular_payments WHERE is_active = 1"
         ).fetchone()
+        rules_count = connection.execute(
+            "SELECT COUNT(*) AS count FROM classification_rules WHERE is_active = 1"
+        ).fetchone()
 
     return {
         "path": str(DB_PATH),
@@ -148,6 +201,7 @@ def get_db_status() -> dict[str, str]:
         "category_count": str(category_count["count"] if category_count else 0),
         "transaction_count": str(transaction_count["count"] if transaction_count else 0),
         "regular_count": str(regular_count["count"] if regular_count else 0),
+        "rules_count": str(rules_count["count"] if rules_count else 0),
     }
 
 
@@ -360,3 +414,68 @@ def mark_regular_paid(regular_payment_id: int) -> bool:
         )
         connection.commit()
         return cursor.rowcount > 0
+
+
+def list_classification_rules() -> list[dict[str, str]]:
+    init_db()
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT
+                cr.id,
+                cr.keyword,
+                c.name AS category
+            FROM classification_rules cr
+            JOIN categories c ON c.id = cr.category_id
+            WHERE cr.is_active = 1
+            ORDER BY cr.id
+            """
+        ).fetchall()
+
+    return [dict(row) for row in rows]
+
+
+def add_classification_rule(keyword: str, category_name: str) -> int | None:
+    normalized_keyword = " ".join(keyword.strip().split())
+    if not normalized_keyword:
+        raise ValueError("Keyword is empty")
+
+    category_id = find_category_id(category_name)
+    if category_id is None:
+        raise ValueError(f"Unknown category: {category_name}")
+
+    init_db()
+    with get_connection() as connection:
+        try:
+            cursor = connection.execute(
+                """
+                INSERT INTO classification_rules (keyword, category_id)
+                VALUES (?, ?)
+                """,
+                (normalized_keyword, category_id),
+            )
+            connection.commit()
+            return int(cursor.lastrowid)
+        except sqlite3.IntegrityError:
+            return None
+
+
+def classify_text(text: str) -> str:
+    normalized_text = text.lower()
+    init_db()
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT cr.keyword, c.name AS category
+            FROM classification_rules cr
+            JOIN categories c ON c.id = cr.category_id
+            WHERE cr.is_active = 1
+            ORDER BY length(cr.keyword) DESC, cr.id
+            """
+        ).fetchall()
+
+    for row in rows:
+        if row["keyword"].lower() in normalized_text:
+            return row["category"]
+
+    return "Прочее"
