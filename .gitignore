@@ -9,3 +9,5 @@ venv/
 *.zip
 data/
 *.db
+credentials.json
+token.json
