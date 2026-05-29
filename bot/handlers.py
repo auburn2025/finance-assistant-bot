@@ -4,6 +4,7 @@ from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
 
+from bot.calendar_service import sync_regular_payments_to_calendar
 from bot.database import (
     add_category,
     add_regular_payment,
@@ -73,7 +74,8 @@ async def cmd_start(message: Message) -> None:
         "/report — текущий отчёт\n"
         "/regular — регулярные платежи\n"
         "/regular_paid <id> — отметить регулярный платёж\n"
-        "/regular_add <день> <сумма|- > <категория|- > <название> — добавить регулярный платёж"
+        "/regular_add <день> <сумма|- > <категория|- > <название> — добавить регулярный платёж\n"
+        "/calendar_sync — синхронизировать регулярные платежи с Google Calendar"
     )
 
 
@@ -93,7 +95,8 @@ async def cmd_help(message: Message) -> None:
         "/report — отчёт по доходам и расходам\n"
         "/regular — показать регулярные платежи\n"
         "/regular_paid <id> — отметить регулярный платёж выполненным\n"
-        "/regular_add <день> <сумма|- > <категория|- > <название> — добавить регулярный платёж\n\n"
+        "/regular_add <день> <сумма|- > <категория|- > <название> — добавить регулярный платёж\n"
+        "/calendar_sync — создать события Google Calendar из регулярных платежей\n\n"
         "Примеры:\n"
         "/expense 1500 Продукты Магнит\n"
         "/expense 11000 Кредит Альфа\n"
@@ -307,6 +310,30 @@ async def cmd_regular_add(message: Message) -> None:
         f"Сумма: {format_money(amount)}\n"
         f"Категория: {category or '-'}\n"
         f"Название: {title}"
+    )
+
+
+@router.message(Command("calendar_sync"))
+async def cmd_calendar_sync(message: Message) -> None:
+    await message.answer(
+        "Начинаю синхронизацию с Google Calendar. "
+        "При первом запуске на компьютере откроется окно авторизации Google."
+    )
+
+    try:
+        result = sync_regular_payments_to_calendar()
+    except Exception as error:
+        logging.exception("Google Calendar sync failed")
+        await message.answer(
+            "Не удалось синхронизировать Google Calendar.\n\n"
+            f"Ошибка: {error}"
+        )
+        return
+
+    await message.answer(
+        "Google Calendar синхронизирован.\n\n"
+        f"Календарь: {result['calendar_name']}\n"
+        f"Создано событий: {result['created_count']}"
     )
 
 
