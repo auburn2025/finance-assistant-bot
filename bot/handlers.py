@@ -7,11 +7,14 @@ from aiogram.types import Message
 from bot.calendar_service import sync_regular_payments_to_calendar
 from bot.database import (
     add_category,
+    add_classification_rule,
     add_regular_payment,
     add_transaction,
+    classify_text,
     get_db_status,
     get_report,
     list_categories,
+    list_classification_rules,
     list_recent_transactions,
     list_regular_payments,
     mark_regular_paid,
@@ -75,6 +78,9 @@ async def cmd_start(message: Message) -> None:
         "/regular — регулярные платежи\n"
         "/regular_paid <id> — отметить регулярный платёж\n"
         "/regular_add <день> <сумма|- > <категория|- > <название> — добавить регулярный платёж\n"
+        "/rules — правила классификации\n"
+        "/rule_add <категория> <ключевое слово> — добавить правило\n"
+        "/classify <текст> — проверить категорию\n"
         "/calendar_sync — синхронизировать регулярные платежи с Google Calendar"
     )
 
@@ -96,13 +102,17 @@ async def cmd_help(message: Message) -> None:
         "/regular — показать регулярные платежи\n"
         "/regular_paid <id> — отметить регулярный платёж выполненным\n"
         "/regular_add <день> <сумма|- > <категория|- > <название> — добавить регулярный платёж\n"
+        "/rules — показать правила классификации\n"
+        "/rule_add <категория> <ключевое слово> — добавить правило\n"
+        "/classify <текст> — проверить классификацию\n"
         "/calendar_sync — создать события Google Calendar из регулярных платежей\n\n"
         "Примеры:\n"
         "/expense 1500 Продукты Магнит\n"
-        "/expense 11000 Кредит Альфа\n"
         "/income 124200 Прочее Зарплата\n"
         "/regular_paid 6\n"
-        "/regular_add 15 500 Интернет Оплата хостинга"
+        "/regular_add 15 500 Интернет Оплата хостинга\n"
+        "/rule_add Продукты FixPrice\n"
+        "/classify Покупка Магнит 1200"
     )
 
 
@@ -121,6 +131,7 @@ async def cmd_db(message: Message) -> None:
         f"Categories: {status['category_count']}\n"
         f"Transactions: {status['transaction_count']}\n"
         f"Regular: {status['regular_count']}\n"
+        f"Rules: {status['rules_count']}\n"
         f"Path: {status['path']}"
     )
 
@@ -130,20 +141,14 @@ async def cmd_categories(message: Message) -> None:
     categories = list_categories()
     lines = [f"{index}. {name}" for index, name in enumerate(categories, start=1)]
 
-    await message.answer(
-        "Категории бюджета:\n\n" + "\n".join(lines)
-    )
+    await message.answer("Категории бюджета:\n\n" + "\n".join(lines))
 
 
 @router.message(Command("category_add"))
 async def cmd_category_add(message: Message) -> None:
     command_parts = (message.text or "").split(maxsplit=1)
     if len(command_parts) < 2:
-        await message.answer(
-            "Укажи название категории.\n\n"
-            "Пример:\n"
-            "/category_add Подписки"
-        )
+        await message.answer("Укажи название категории.\n\nПример:\n/category_add Подписки")
         return
 
     category_name = command_parts[1]
@@ -163,10 +168,8 @@ async def cmd_expense(message: Message) -> None:
     except ValueError as error:
         await message.answer(
             "Не удалось добавить расход.\n\n"
-            "Формат:\n"
-            "/expense <сумма> <категория> <комментарий>\n\n"
-            "Пример:\n"
-            "/expense 1500 Продукты Магнит\n\n"
+            "Формат:\n/expense <сумма> <категория> <комментарий>\n\n"
+            "Пример:\n/expense 1500 Продукты Магнит\n\n"
             f"Ошибка: {error}"
         )
         return
@@ -187,10 +190,8 @@ async def cmd_income(message: Message) -> None:
     except ValueError as error:
         await message.answer(
             "Не удалось добавить доход.\n\n"
-            "Формат:\n"
-            "/income <сумма> <категория> <комментарий>\n\n"
-            "Пример:\n"
-            "/income 124200 Прочее Зарплата\n\n"
+            "Формат:\n/income <сумма> <категория> <комментарий>\n\n"
+            "Пример:\n/income 124200 Прочее Зарплата\n\n"
             f"Ошибка: {error}"
         )
         return
@@ -226,9 +227,7 @@ async def cmd_report(message: Message) -> None:
     report = get_report()
     category_lines = []
     for item in report["expenses_by_category"]:
-        category_lines.append(
-            f"{item['category']}: {format_money(float(item['total']))}"
-        )
+        category_lines.append(f"{item['category']}: {format_money(float(item['total']))}")
 
     if not category_lines:
         category_lines.append("Расходов пока нет.")
@@ -238,8 +237,7 @@ async def cmd_report(message: Message) -> None:
         f"Доходы: {format_money(float(report['income_total']))}\n"
         f"Расходы: {format_money(float(report['expense_total']))}\n"
         f"Баланс: {format_money(float(report['balance']))}\n\n"
-        "Расходы по категориям:\n"
-        + "\n".join(category_lines)
+        "Расходы по категориям:\n" + "\n".join(category_lines)
     )
 
 
@@ -267,11 +265,7 @@ async def cmd_regular(message: Message) -> None:
 async def cmd_regular_paid(message: Message) -> None:
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) < 2:
-        await message.answer(
-            "Укажи id регулярного платежа.\n\n"
-            "Пример:\n"
-            "/regular_paid 6"
-        )
+        await message.answer("Укажи id регулярного платежа.\n\nПример:\n/regular_paid 6")
         return
 
     try:
@@ -295,10 +289,8 @@ async def cmd_regular_add(message: Message) -> None:
     except ValueError as error:
         await message.answer(
             "Не удалось добавить регулярный платёж.\n\n"
-            "Формат:\n"
-            "/regular_add <день> <сумма|- > <категория|- > <название>\n\n"
-            "Примеры:\n"
-            "/regular_add 15 500 Интернет Оплата хостинга\n"
+            "Формат:\n/regular_add <день> <сумма|- > <категория|- > <название>\n\n"
+            "Примеры:\n/regular_add 15 500 Интернет Оплата хостинга\n"
             "/regular_add 11 - Прочее Разобрать выписки\n\n"
             f"Ошибка: {error}"
         )
@@ -313,6 +305,55 @@ async def cmd_regular_add(message: Message) -> None:
     )
 
 
+@router.message(Command("rules"))
+async def cmd_rules(message: Message) -> None:
+    rules = list_classification_rules()
+    if not rules:
+        await message.answer("Правил классификации пока нет.")
+        return
+
+    lines = [f"#{item['id']} {item['keyword']} → {item['category']}" for item in rules]
+    await message.answer("Правила классификации:\n\n" + "\n".join(lines))
+
+
+@router.message(Command("rule_add"))
+async def cmd_rule_add(message: Message) -> None:
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) < 3:
+        await message.answer(
+            "Укажи категорию и ключевое слово.\n\n"
+            "Формат:\n/rule_add <категория> <ключевое слово>\n\n"
+            "Пример:\n/rule_add Продукты FixPrice"
+        )
+        return
+
+    category = parts[1]
+    keyword = parts[2]
+
+    try:
+        rule_id = add_classification_rule(keyword, category)
+    except ValueError as error:
+        await message.answer(f"Не удалось добавить правило. Ошибка: {error}")
+        return
+
+    if rule_id is None:
+        await message.answer(f"Такое правило уже есть: {keyword}")
+    else:
+        await message.answer(f"Правило добавлено #{rule_id}: {keyword} → {category}")
+
+
+@router.message(Command("classify"))
+async def cmd_classify(message: Message) -> None:
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) < 2:
+        await message.answer("Укажи текст операции.\n\nПример:\n/classify Покупка Магнит 1200")
+        return
+
+    text = parts[1]
+    category = classify_text(text)
+    await message.answer(f"Категория: {category}")
+
+
 @router.message(Command("calendar_sync"))
 async def cmd_calendar_sync(message: Message) -> None:
     await message.answer(
@@ -324,10 +365,7 @@ async def cmd_calendar_sync(message: Message) -> None:
         result = sync_regular_payments_to_calendar()
     except Exception as error:
         logging.exception("Google Calendar sync failed")
-        await message.answer(
-            "Не удалось синхронизировать Google Calendar.\n\n"
-            f"Ошибка: {error}"
-        )
+        await message.answer("Не удалось синхронизировать Google Calendar.\n\n" f"Ошибка: {error}")
         return
 
     await message.answer(
@@ -343,13 +381,8 @@ async def log_message(message: Message) -> None:
     chat_id = message.chat.id
     text = message.text or ""
 
-    logging.info(
-        "Incoming message: user_id=%s chat_id=%s text=%r",
-        user_id,
-        chat_id,
-        text,
-    )
+    logging.info("Incoming message: user_id=%s chat_id=%s text=%r", user_id, chat_id, text)
 
     await message.answer(
-        "Сообщение получил. Для ручного ввода используй команды /expense или /income."
+        "Сообщение получил. Для ручного ввода используй команды /expense, /income или /classify."
     )
