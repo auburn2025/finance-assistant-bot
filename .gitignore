@@ -1,3 +1,4 @@
+@'
 .env
 __pycache__/
 *.pyc
@@ -6,3 +7,5 @@ venv/
 .idea/
 .vscode/
 .DS_Store
+*.zip
+'@ | Set-Content .gitignore -Encoding UTF8
