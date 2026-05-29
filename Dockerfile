@@ -11,5 +11,6 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
 COPY bot ./bot
+COPY config ./config
 
 CMD ["python", "-m", "bot.main"]
