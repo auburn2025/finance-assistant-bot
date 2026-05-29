@@ -5,6 +5,7 @@ from aiogram import Bot, Dispatcher
 
 from bot.config import load_settings
 from bot.handlers import router
+from bot.database import init_db
 
 
 async def main() -> None:
@@ -14,6 +15,8 @@ async def main() -> None:
     )
 
     settings = load_settings()
+
+    init_db()
 
     bot = Bot(token=settings.bot_token)
     dispatcher = Dispatcher()

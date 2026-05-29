@@ -3,6 +3,7 @@ import logging
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
+from bot.database import get_db_status
 
 router = Router()
 
@@ -32,6 +33,15 @@ async def cmd_help(message: Message) -> None:
 async def cmd_ping(message: Message) -> None:
     await message.answer("pong")
 
+@router.message(Command("db"))
+async def cmd_db(message: Message) -> None:
+    status = get_db_status()
+
+    await message.answer(
+        f"SQLite подключена\n\n"
+        f"Schema: {status['schema_version']}\n"
+        f"Path: {status['path']}"
+    )
 
 @router.message()
 async def log_message(message: Message) -> None:
