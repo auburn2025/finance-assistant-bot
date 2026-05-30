@@ -6,6 +6,7 @@ from aiogram import Bot, Dispatcher
 from bot.config import load_settings
 from bot.handlers import router
 from bot.database import init_db
+from bot.menus import router as menu_router
 
 
 async def main() -> None:
@@ -21,6 +22,7 @@ async def main() -> None:
     bot = Bot(token=settings.bot_token)
     dispatcher = Dispatcher()
     dispatcher.include_router(router)
+    dispatcher.include_router(menu_router)
 
     logging.info("Finance Assistant Bot started")
 
