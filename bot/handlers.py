@@ -4,6 +4,7 @@ from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
 from bot.file_storage import list_uploaded_files, save_pdf_document
+from bot.pdf_parser import get_latest_pdf_text
 
 from bot.calendar_service import sync_regular_payments_to_calendar
 from bot.database import (
@@ -422,6 +423,22 @@ async def handle_document(message: Message) -> None:
         f"Размер: {size_kb:.1f} KB\n"
         f"Путь: {result['path']}\n\n"
         "Разбор операций будет добавлен следующим шагом."
+    )
+
+@router.message(Command("pdf_text"))
+async def cmd_pdf_text(message: Message) -> None:
+    try:
+        result = get_latest_pdf_text()
+    except Exception as error:
+        await message.answer(
+            f"Не удалось прочитать PDF.\n\nОшибка: {error}"
+        )
+        return
+
+    await message.answer(
+        f"PDF: {result['file_name']}\n"
+        f"Длина текста: {result['full_length']} символов\n\n"
+        f"{result['text']}"
     )
 
 @router.message()
