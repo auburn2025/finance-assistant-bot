@@ -61,3 +61,87 @@ def import_latest_pdf_expenses() -> dict[str, object]:
         "imported_count": imported_count,
         "total_amount": total_amount,
     }
+
+def list_import_markers() -> list[dict[str, str]]:
+    IMPORTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    markers = sorted(
+        [path for path in IMPORTS_DIR.glob("*.imported") if path.is_file()],
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+
+    result = []
+    for path in markers:
+        data = {}
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                data[key.strip()] = value.strip()
+
+        result.append(
+            {
+                "marker_name": path.name,
+                "file": data.get("file", path.name.removesuffix(".imported")),
+                "imported_count": data.get("imported_count", "0"),
+                "total_amount": data.get("total_amount", "0"),
+            }
+        )
+
+    return result
+
+
+def rollback_latest_pdf_import() -> dict[str, object]:
+    markers = list_import_markers()
+    if not markers:
+        return {
+            "rolled_back": False,
+            "reason": "No imports found",
+            "deleted_count": 0,
+            "file_name": "",
+        }
+
+    latest = markers[0]
+    marker_path = IMPORTS_DIR / latest["marker_name"]
+    imported_count = int(latest["imported_count"])
+
+    if imported_count <= 0:
+        marker_path.unlink(missing_ok=True)
+        return {
+            "rolled_back": True,
+            "reason": "Empty import marker removed",
+            "deleted_count": 0,
+            "file_name": latest["file"],
+        }
+
+    from bot.database import get_connection
+
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT id
+            FROM transactions
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (imported_count,),
+        ).fetchall()
+
+        transaction_ids = [row["id"] for row in rows]
+
+        if transaction_ids:
+            placeholders = ",".join("?" for _ in transaction_ids)
+            connection.execute(
+                f"DELETE FROM transactions WHERE id IN ({placeholders})",
+                transaction_ids,
+            )
+            connection.commit()
+
+    marker_path.unlink(missing_ok=True)
+
+    return {
+        "rolled_back": True,
+        "reason": "",
+        "deleted_count": len(transaction_ids),
+        "file_name": latest["file"],
+    }

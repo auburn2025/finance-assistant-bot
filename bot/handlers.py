@@ -7,7 +7,12 @@ from bot.file_storage import list_uploaded_files, save_pdf_document
 from bot.pdf_parser import get_latest_pdf_text
 from bot.bank_statement_parser import build_statement_preview, parse_statement_text
 from bot.pdf_parser import extract_text_from_pdf, get_latest_pdf
-from bot.statement_importer import import_latest_pdf_expenses
+from bot.statement_importer import (
+    import_latest_pdf_expenses,
+    list_import_markers,
+    rollback_latest_pdf_import,
+)
+
 
 
 from bot.calendar_service import sync_regular_payments_to_calendar
@@ -543,6 +548,45 @@ async def cmd_pdf_import(message: Message) -> None:
         f"Файл: {result['file_name']}\n"
         f"Добавлено расходов: {result['imported_count']}\n"
         f"Сумма: {total:,.2f} ₽".replace(",", " ")
+    )
+
+@router.message(Command("pdf_imports"))
+async def cmd_pdf_imports(message: Message) -> None:
+    imports = list_import_markers()
+    if not imports:
+        await message.answer("Импортированных PDF пока нет.")
+        return
+
+    lines = []
+    for item in imports[:10]:
+        total = float(item["total_amount"])
+        lines.append(
+            f"{item['file']}\n"
+            f"   Операций: {item['imported_count']}; "
+            f"Сумма: {total:,.2f} ₽".replace(",", " ")
+        )
+
+    await message.answer("Импортированные PDF:\n\n" + "\n".join(lines))
+
+
+@router.message(Command("pdf_rollback_last"))
+async def cmd_pdf_rollback_last(message: Message) -> None:
+    try:
+        result = rollback_latest_pdf_import()
+    except Exception as error:
+        await message.answer(
+            f"Не удалось откатить импорт.\n\nОшибка: {error}"
+        )
+        return
+
+    if not result["rolled_back"]:
+        await message.answer("Импортированных PDF для отката нет.")
+        return
+
+    await message.answer(
+        "Последний импорт PDF откачен.\n\n"
+        f"Файл: {result['file_name']}\n"
+        f"Удалено операций: {result['deleted_count']}"
     )
 
 @router.message()
