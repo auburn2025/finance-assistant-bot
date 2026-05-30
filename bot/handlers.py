@@ -95,6 +95,8 @@ async def cmd_start(message: Message) -> None:
         "/classify <текст> — проверить категорию\n"
         "/calendar_sync — синхронизировать регулярные платежи с Google Calendar"
         "/uploads — последние загруженные PDF\n"
+        "/learn <ключ> => <категория> — обучить классификацию\n"
+        
         
     )
 
@@ -128,6 +130,7 @@ async def cmd_help(message: Message) -> None:
         "/rule_add Продукты FixPrice\n"
         "/classify Покупка Магнит 1200"
         "/uploads — показать последние загруженные PDF\n"
+        "/learn LUKOIL => Автомобиль / бензин\n"
     )
 
 
@@ -356,6 +359,49 @@ async def cmd_rule_add(message: Message) -> None:
     else:
         await message.answer(f"Правило добавлено #{rule_id}: {keyword} → {category}")
 
+@router.message(Command("learn"))
+async def cmd_learn(message: Message) -> None:
+    raw_text = message.text or ""
+    payload = raw_text.replace("/learn", "", 1).strip()
+
+    if "=>" not in payload:
+        await message.answer(
+            "Формат:\n"
+            "/learn <ключевое слово> => <категория>\n\n"
+            "Примеры:\n"
+            "/learn LUKOIL => Автомобиль / бензин\n"
+            "/learn SPAR => Продукты\n"
+            "/learn RIGLA => Аптеки / медицина"
+        )
+        return
+
+    keyword, category = [part.strip() for part in payload.split("=>", 1)]
+
+    if not keyword or not category:
+        await message.answer(
+            "Ключевое слово и категория не должны быть пустыми.\n\n"
+            "Пример:\n"
+            "/learn LUKOIL => Автомобиль / бензин"
+        )
+        return
+
+    try:
+        rule_id = add_classification_rule(keyword, category)
+    except ValueError as error:
+        await message.answer(f"Не удалось обучить правило.\n\nОшибка: {error}")
+        return
+
+    if rule_id is None:
+        await message.answer(f"Такое правило уже есть: {keyword}")
+        return
+
+    detected_category = classify_text(keyword)
+
+    await message.answer(
+        f"Правило добавлено #{rule_id}\n\n"
+        f"{keyword} → {category}\n"
+        f"Проверка: {detected_category}"
+    )
 
 @router.message(Command("classify"))
 async def cmd_classify(message: Message) -> None:
