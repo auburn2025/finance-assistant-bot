@@ -3,21 +3,22 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime
-from pathlib import Path
 
 from bot.database import classify_text
 from bot.pdf_parser import extract_text_from_pdf, get_latest_pdf
 
-AMOUNT_RE = re.compile(r"([+\-–]\s?\d[\d\s\u00a0]*,\d{2})\s?₽")
+AMOUNT_RE = re.compile(r"([+\-–]\s?\d[\d\s\u00a0]*[,.]\d{2})\s?₽")
 DATE_RE = re.compile(r"^\d{2}\.\d{2}\.\d{4}$")
+OZON_DATETIME_RE = re.compile(r"^(\d{2}\.\d{2}\.\d{4})(?:\s+\d{2}:\d{2}:\d{2})?$")
 TIME_RE = re.compile(r"^в\s+\d{2}:\d{2}$")
+OZON_TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2}$")
 CARD_RE = re.compile(r"^\*\d{4}$")
 PAGE_NOISE_PREFIXES = (
     "Выписка по договору",
     "Исх. №",
     "Дата ",
     "АО «Яндекс Банк»",
+    "ООО «ОЗОН Банк»",
     "сообщает, что",
     "между Вами",
     "№ К",
@@ -46,15 +47,11 @@ TRANSFER_MARKERS = (
     "Входящий перевод",
     "Входящий остаток",
     "Исходящий остаток",
+    "Перевод ",
+    "через СБП",
 )
-REFUND_MARKERS = (
-    "Возврат оплаты",
-)
-PAYMENT_MARKERS = (
-    "Оплата Сбер QR",
-    "Оплата СБП QR",
-    "Оплата товаров и услуг",
-)
+REFUND_MARKERS = ("Возврат оплаты",)
+OZON_PAYMENT_MARKER = "Оплата товаров/услуг на Платформе Ozon"
 
 
 @dataclass(frozen=True)
@@ -82,7 +79,7 @@ def parse_rub_amount(raw_value: str) -> float:
 def is_noise_line(line: str) -> bool:
     if not line:
         return True
-    if DATE_RE.match(line) or TIME_RE.match(line) or CARD_RE.match(line):
+    if DATE_RE.match(line) or TIME_RE.match(line) or OZON_TIME_RE.match(line) or CARD_RE.match(line):
         return True
     return any(line.startswith(prefix) for prefix in PAGE_NOISE_PREFIXES)
 
@@ -102,11 +99,7 @@ def is_refund(description: str) -> bool:
     return any(marker.lower() in description.lower() for marker in REFUND_MARKERS)
 
 
-def is_payment(description: str) -> bool:
-    return any(marker.lower() in description.lower() for marker in PAYMENT_MARKERS)
-
-
-def parse_statement_text(text: str) -> list[ParsedOperation]:
+def parse_yandex_statement_text(text: str) -> list[ParsedOperation]:
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     operations: list[ParsedOperation] = []
     current_description_lines: list[str] = []
@@ -158,6 +151,81 @@ def parse_statement_text(text: str) -> list[ParsedOperation]:
     return operations
 
 
+def parse_ozon_statement_text(text: str) -> list[ParsedOperation]:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    operations: list[ParsedOperation] = []
+    index = 0
+
+    while index < len(lines):
+        match = OZON_DATETIME_RE.match(lines[index])
+        if not match:
+            index += 1
+            continue
+
+        operation_date = match.group(1)
+        block: list[str] = []
+        index += 1
+
+        while index < len(lines) and not OZON_DATETIME_RE.match(lines[index]):
+            block.append(lines[index])
+            index += 1
+
+        amount_lines = [line for line in block if AMOUNT_RE.search(line)]
+        if not amount_lines:
+            continue
+
+        raw_amount = AMOUNT_RE.findall(amount_lines[0])[-1]
+        amount = parse_rub_amount(raw_amount)
+        description_lines = [line for line in block if not AMOUNT_RE.search(line)]
+        description = clean_description(description_lines)
+        if not description:
+            continue
+
+        excluded = False
+        reason = None
+        if is_transfer(description):
+            excluded = True
+            reason = "transfer"
+        elif is_refund(description):
+            excluded = True
+            reason = "refund"
+
+        is_expense = amount < 0 and not excluded
+        if is_expense and OZON_PAYMENT_MARKER.lower() in description.lower():
+            category = "Маркетплейсы"
+        else:
+            category = classify_text(description) if is_expense else "Прочее"
+
+        operations.append(
+            ParsedOperation(
+                description=description,
+                operation_date=operation_date,
+                amount=abs(amount),
+                raw_amount=raw_amount,
+                category=category,
+                is_expense=is_expense,
+                is_excluded=excluded or amount > 0,
+                exclude_reason=reason or ("income_or_topup" if amount > 0 else None),
+            )
+        )
+
+    return operations
+
+
+def detect_statement_type(text: str) -> str:
+    lowered = text.lower()
+    if "ооо «озон банк»" in lowered or "платформе ozon" in lowered:
+        return "ozon"
+    return "yandex"
+
+
+def parse_statement_text(text: str) -> list[ParsedOperation]:
+    statement_type = detect_statement_type(text)
+    if statement_type == "ozon":
+        return parse_ozon_statement_text(text)
+    return parse_yandex_statement_text(text)
+
+
 def build_statement_preview(max_operations: int = 12) -> dict[str, object]:
     pdf_path = get_latest_pdf()
     if pdf_path is None:
@@ -176,6 +244,7 @@ def build_statement_preview(max_operations: int = 12) -> dict[str, object]:
 
     return {
         "file_name": pdf_path.name,
+        "statement_type": detect_statement_type(text),
         "all_count": len(operations),
         "expense_count": len(expense_operations),
         "excluded_count": len(excluded_operations),
