@@ -5,6 +5,7 @@ from aiogram.filters import Command
 from aiogram.types import Message
 from bot.file_storage import list_uploaded_files, save_pdf_document
 from bot.pdf_parser import get_latest_pdf_text
+from bot.bank_statement_parser import build_statement_preview
 
 from bot.calendar_service import sync_regular_payments_to_calendar
 from bot.database import (
@@ -439,6 +440,43 @@ async def cmd_pdf_text(message: Message) -> None:
         f"PDF: {result['file_name']}\n"
         f"Длина текста: {result['full_length']} символов\n\n"
         f"{result['text']}"
+    )
+
+@router.message(Command("pdf_preview"))
+async def cmd_pdf_preview(message: Message) -> None:
+    try:
+        preview = build_statement_preview()
+    except Exception as error:
+        await message.answer(
+            f"Не удалось разобрать выписку.\n\nОшибка: {error}"
+        )
+        return
+
+    category_lines = []
+    for category, total in preview["totals_by_category"]:
+        category_lines.append(
+            f"{category}: {total:,.2f} ₽".replace(",", " ")
+        )
+
+    sample_lines = []
+    for item in preview["sample_operations"]:
+        sample_lines.append(
+            f"{item.operation_date} | "
+            f"{item.category} | "
+            f"{item.amount:,.2f} ₽ | "
+            f"{item.description}".replace(",", " ")
+        )
+
+    await message.answer(
+        f"PDF: {preview['file_name']}\n\n"
+        f"Найдено операций: {preview['all_count']}\n"
+        f"Расходов: {preview['expense_count']}\n"
+        f"Исключено: {preview['excluded_count']}\n"
+        f"Сумма расходов: {preview['total_expense']:,.2f} ₽\n\n".replace(",", " ")
+        + "Категории:\n"
+        + "\n".join(category_lines[:15])
+        + "\n\nПервые операции:\n"
+        + "\n".join(sample_lines[:10])
     )
 
 @router.message()
