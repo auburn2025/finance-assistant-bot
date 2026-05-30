@@ -5,7 +5,9 @@ from aiogram.filters import Command
 from aiogram.types import Message
 from bot.file_storage import list_uploaded_files, save_pdf_document
 from bot.pdf_parser import get_latest_pdf_text
-from bot.bank_statement_parser import build_statement_preview
+from bot.bank_statement_parser import build_statement_preview, parse_statement_text
+from bot.pdf_parser import extract_text_from_pdf, get_latest_pdf
+
 
 from bot.calendar_service import sync_regular_payments_to_calendar
 from bot.database import (
@@ -477,6 +479,44 @@ async def cmd_pdf_preview(message: Message) -> None:
         + "\n".join(category_lines[:15])
         + "\n\nПервые операции:\n"
         + "\n".join(sample_lines[:10])
+    )
+
+@router.message(Command("pdf_uncategorized"))
+async def cmd_pdf_uncategorized(message: Message) -> None:
+    try:
+        pdf_path = get_latest_pdf()
+        if pdf_path is None:
+            await message.answer("Загруженных PDF пока нет.")
+            return
+
+        text = extract_text_from_pdf(pdf_path)
+        operations = parse_statement_text(text)
+        uncategorized = [
+            operation
+            for operation in operations
+            if operation.is_expense and operation.category == "Прочее"
+        ]
+    except Exception as error:
+        await message.answer(
+            f"Не удалось разобрать выписку.\n\nОшибка: {error}"
+        )
+        return
+
+    if not uncategorized:
+        await message.answer("Неклассифицированных расходов нет.")
+        return
+
+    lines = []
+    for operation in uncategorized[:20]:
+        lines.append(
+            f"{operation.operation_date} | "
+            f"{operation.amount:,.2f} ₽ | "
+            f"{operation.description}".replace(",", " ")
+        )
+
+    await message.answer(
+        f"Неклассифицированные расходы: {len(uncategorized)}\n\n"
+        + "\n".join(lines)
     )
 
 @router.message()
