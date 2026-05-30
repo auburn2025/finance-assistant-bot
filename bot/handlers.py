@@ -7,6 +7,7 @@ from bot.file_storage import list_uploaded_files, save_pdf_document
 from bot.pdf_parser import get_latest_pdf_text
 from bot.bank_statement_parser import build_statement_preview, parse_statement_text
 from bot.pdf_parser import extract_text_from_pdf, get_latest_pdf
+from bot.statement_importer import import_latest_pdf_expenses
 
 
 from bot.calendar_service import sync_regular_payments_to_calendar
@@ -517,6 +518,31 @@ async def cmd_pdf_uncategorized(message: Message) -> None:
     await message.answer(
         f"Неклассифицированные расходы: {len(uncategorized)}\n\n"
         + "\n".join(lines)
+    )
+
+@router.message(Command("pdf_import"))
+async def cmd_pdf_import(message: Message) -> None:
+    try:
+        result = import_latest_pdf_expenses()
+    except Exception as error:
+        await message.answer(
+            f"Не удалось импортировать PDF.\n\nОшибка: {error}"
+        )
+        return
+
+    if result["already_imported"]:
+        await message.answer(
+            "Эта выписка уже импортирована.\n\n"
+            f"Файл: {result['file_name']}"
+        )
+        return
+
+    total = float(result["total_amount"])
+    await message.answer(
+        "PDF импортирован.\n\n"
+        f"Файл: {result['file_name']}\n"
+        f"Добавлено расходов: {result['imported_count']}\n"
+        f"Сумма: {total:,.2f} ₽".replace(",", " ")
     )
 
 @router.message()
