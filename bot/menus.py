@@ -5,6 +5,15 @@ from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot.bank_statement_parser import build_statement_preview, parse_statement_text
+from bot.calendar_service import sync_regular_payments_to_calendar
+from bot.database import (
+    get_db_status,
+    get_report,
+    list_categories,
+    list_classification_rules,
+    list_recent_transactions,
+    list_regular_payments,
+)
 from bot.file_storage import list_uploaded_files
 from bot.pdf_parser import extract_text_from_pdf, get_latest_pdf
 from bot.statement_importer import (
@@ -39,6 +48,17 @@ def back_keyboard() -> InlineKeyboardMarkup:
     )
 
 
+def operations_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🧾 Последние операции", callback_data="op:transactions")],
+            [InlineKeyboardButton(text="➖ Как добавить расход", callback_data="op:expense_help")],
+            [InlineKeyboardButton(text="➕ Как добавить доход", callback_data="op:income_help")],
+            [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
+        ]
+    )
+
+
 def statements_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -46,16 +66,58 @@ def statements_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="📥 Последние PDF", callback_data="stmt:uploads"),
                 InlineKeyboardButton(text="👁 Предпросмотр", callback_data="stmt:preview"),
             ],
-            [
-                InlineKeyboardButton(text="❓ Неклассифицированные", callback_data="stmt:uncategorized"),
-            ],
+            [InlineKeyboardButton(text="❓ Неклассифицированные", callback_data="stmt:uncategorized")],
             [
                 InlineKeyboardButton(text="✅ Импорт", callback_data="stmt:import"),
                 InlineKeyboardButton(text="↩️ Откат", callback_data="stmt:rollback"),
             ],
-            [
-                InlineKeyboardButton(text="📚 Импорты", callback_data="stmt:imports"),
-            ],
+            [InlineKeyboardButton(text="📚 Импорты", callback_data="stmt:imports")],
+            [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
+        ]
+    )
+
+
+def reports_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="📊 Общий отчёт", callback_data="report:summary")],
+            [InlineKeyboardButton(text="🧾 Последние операции", callback_data="report:transactions")],
+            [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
+        ]
+    )
+
+
+def regular_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🔁 Список платежей", callback_data="regular:list")],
+            [InlineKeyboardButton(text="✅ Как отметить платёж", callback_data="regular:paid_help")],
+            [InlineKeyboardButton(text="➕ Как добавить платёж", callback_data="regular:add_help")],
+            [InlineKeyboardButton(text="📅 Синхронизация календаря", callback_data="regular:calendar_sync")],
+            [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
+        ]
+    )
+
+
+def settings_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="📂 Категории", callback_data="settings:categories")],
+            [InlineKeyboardButton(text="🧠 Правила", callback_data="settings:rules")],
+            [InlineKeyboardButton(text="➕ Как добавить категорию", callback_data="settings:category_help")],
+            [InlineKeyboardButton(text="➕ Как добавить правило", callback_data="settings:rule_help")],
+            [InlineKeyboardButton(text="🧪 Проверка классификации", callback_data="settings:classify_help")],
+            [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
+        ]
+    )
+
+
+def admin_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🗄 База", callback_data="admin:db")],
+            [InlineKeyboardButton(text="🏓 Ping", callback_data="admin:ping")],
+            [InlineKeyboardButton(text="📅 Calendar sync", callback_data="admin:calendar_sync")],
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
         ]
     )
@@ -74,16 +136,46 @@ async def cb_main(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "menu:operations")
 async def cb_operations(callback: CallbackQuery) -> None:
+    await callback.message.edit_text("💰 Операции", reply_markup=operations_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "op:transactions")
+async def cb_op_transactions(callback: CallbackQuery) -> None:
+    transactions = list_recent_transactions(limit=10)
+    if not transactions:
+        text = "Операций пока нет."
+    else:
+        lines = []
+        for item in transactions:
+            sign = "-" if item["type"] == "expense" else "+"
+            lines.append(
+                f"#{item['id']} {sign}{format_money(float(item['amount']))} "
+                f"{item['category']} — {item['comment'] or '-'}"
+            )
+        text = "Последние операции:\n\n" + "\n".join(lines)
+    await callback.message.edit_text(text[:3900], reply_markup=operations_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "op:expense_help")
+async def cb_op_expense_help(callback: CallbackQuery) -> None:
     await callback.message.edit_text(
-        "💰 Операции\n\n"
-        "Команды:\n"
-        "/expense <сумма> <категория> <комментарий> — добавить расход\n"
-        "/income <сумма> <категория> <комментарий> — добавить доход\n"
-        "/transactions — последние операции\n\n"
-        "Примеры:\n"
-        "/expense 1500 Продукты Магнит\n"
-        "/income 124200 Прочее Зарплата",
-        reply_markup=back_keyboard(),
+        "Добавить расход:\n\n"
+        "/expense <сумма> <категория> <комментарий>\n\n"
+        "Пример:\n/expense 1500 Продукты Магнит",
+        reply_markup=operations_keyboard(),
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "op:income_help")
+async def cb_op_income_help(callback: CallbackQuery) -> None:
+    await callback.message.edit_text(
+        "Добавить доход:\n\n"
+        "/income <сумма> <категория> <комментарий>\n\n"
+        "Пример:\n/income 124200 Прочее Зарплата",
+        reply_markup=operations_keyboard(),
     )
     await callback.answer()
 
@@ -91,9 +183,7 @@ async def cb_operations(callback: CallbackQuery) -> None:
 @router.callback_query(F.data == "menu:statements")
 async def cb_statements(callback: CallbackQuery) -> None:
     await callback.message.edit_text(
-        "📄 Выписки\n\n"
-        "Отправь PDF-выписку файлом в этот чат.\n"
-        "После загрузки используй кнопки ниже.",
+        "📄 Выписки\n\nОтправь PDF-выписку файлом в этот чат.\nПосле загрузки используй кнопки ниже.",
         reply_markup=statements_keyboard(),
     )
     await callback.answer()
@@ -108,14 +198,9 @@ async def cb_statement_uploads(callback: CallbackQuery) -> None:
         lines = []
         for item in files:
             size_kb = int(item["size_bytes"]) / 1024
-            lines.append(
-                f"{item['name']}\n"
-                f"   Размер: {size_kb:.1f} KB\n"
-                f"   Дата: {item['modified_at']}"
-            )
+            lines.append(f"{item['name']}\n   Размер: {size_kb:.1f} KB\n   Дата: {item['modified_at']}")
         text = "Последние загруженные PDF:\n\n" + "\n".join(lines)
-
-    await callback.message.edit_text(text, reply_markup=statements_keyboard())
+    await callback.message.edit_text(text[:3900], reply_markup=statements_keyboard())
     await callback.answer()
 
 
@@ -124,34 +209,23 @@ async def cb_statement_preview(callback: CallbackQuery) -> None:
     try:
         preview = build_statement_preview()
     except Exception as error:
-        await callback.message.edit_text(
-            f"Не удалось разобрать выписку.\n\nОшибка: {error}",
-            reply_markup=statements_keyboard(),
-        )
+        await callback.message.edit_text(f"Не удалось разобрать выписку.\n\nОшибка: {error}", reply_markup=statements_keyboard())
         await callback.answer()
         return
 
-    category_lines = [
-        f"{category}: {format_money(float(total))}"
-        for category, total in preview["totals_by_category"][:15]
-    ]
+    category_lines = [f"{category}: {format_money(float(total))}" for category, total in preview["totals_by_category"][:15]]
     sample_lines = [
         f"{item.operation_date} | {item.category} | {format_money(float(item.amount))} | {item.description}"
         for item in preview["sample_operations"][:8]
     ]
-
     text = (
         f"PDF: {preview['file_name']}\n\n"
         f"Найдено операций: {preview['all_count']}\n"
         f"Расходов: {preview['expense_count']}\n"
         f"Исключено: {preview['excluded_count']}\n"
         f"Сумма расходов: {format_money(float(preview['total_expense']))}\n\n"
-        "Категории:\n"
-        + "\n".join(category_lines)
-        + "\n\nПервые операции:\n"
-        + "\n".join(sample_lines)
+        "Категории:\n" + "\n".join(category_lines) + "\n\nПервые операции:\n" + "\n".join(sample_lines)
     )
-
     await callback.message.edit_text(text[:3900], reply_markup=statements_keyboard())
     await callback.answer()
 
@@ -164,31 +238,19 @@ async def cb_statement_uncategorized(callback: CallbackQuery) -> None:
             await callback.message.edit_text("Загруженных PDF пока нет.", reply_markup=statements_keyboard())
             await callback.answer()
             return
-
-        text = extract_text_from_pdf(pdf_path)
-        operations = parse_statement_text(text)
-        uncategorized = [
-            operation
-            for operation in operations
-            if operation.is_expense and operation.category == "Прочее"
-        ]
+        text_raw = extract_text_from_pdf(pdf_path)
+        operations = parse_statement_text(text_raw)
+        uncategorized = [op for op in operations if op.is_expense and op.category == "Прочее"]
     except Exception as error:
-        await callback.message.edit_text(
-            f"Не удалось разобрать выписку.\n\nОшибка: {error}",
-            reply_markup=statements_keyboard(),
-        )
+        await callback.message.edit_text(f"Не удалось разобрать выписку.\n\nОшибка: {error}", reply_markup=statements_keyboard())
         await callback.answer()
         return
 
     if not uncategorized:
         text = "Неклассифицированных расходов нет."
     else:
-        lines = [
-            f"{operation.operation_date} | {format_money(float(operation.amount))} | {operation.description}"
-            for operation in uncategorized[:20]
-        ]
+        lines = [f"{op.operation_date} | {format_money(float(op.amount))} | {op.description}" for op in uncategorized[:20]]
         text = f"Неклассифицированные расходы: {len(uncategorized)}\n\n" + "\n".join(lines)
-
     await callback.message.edit_text(text[:3900], reply_markup=statements_keyboard())
     await callback.answer()
 
@@ -198,10 +260,7 @@ async def cb_statement_import(callback: CallbackQuery) -> None:
     try:
         result = import_latest_pdf_expenses()
     except Exception as error:
-        await callback.message.edit_text(
-            f"Не удалось импортировать PDF.\n\nОшибка: {error}",
-            reply_markup=statements_keyboard(),
-        )
+        await callback.message.edit_text(f"Не удалось импортировать PDF.\n\nОшибка: {error}", reply_markup=statements_keyboard())
         await callback.answer()
         return
 
@@ -214,7 +273,6 @@ async def cb_statement_import(callback: CallbackQuery) -> None:
             f"Добавлено расходов: {result['imported_count']}\n"
             f"Сумма: {format_money(float(result['total_amount']))}"
         )
-
     await callback.message.edit_text(text, reply_markup=statements_keyboard())
     await callback.answer()
 
@@ -228,13 +286,9 @@ async def cb_statement_imports(callback: CallbackQuery) -> None:
         lines = []
         for item in imports[:10]:
             total = float(item["total_amount"])
-            lines.append(
-                f"{item['file']}\n"
-                f"   Операций: {item['imported_count']}; Сумма: {format_money(total)}"
-            )
+            lines.append(f"{item['file']}\n   Операций: {item['imported_count']}; Сумма: {format_money(total)}")
         text = "Импортированные PDF:\n\n" + "\n".join(lines)
-
-    await callback.message.edit_text(text, reply_markup=statements_keyboard())
+    await callback.message.edit_text(text[:3900], reply_markup=statements_keyboard())
     await callback.answer()
 
 
@@ -243,77 +297,190 @@ async def cb_statement_rollback(callback: CallbackQuery) -> None:
     try:
         result = rollback_latest_pdf_import()
     except Exception as error:
-        await callback.message.edit_text(
-            f"Не удалось откатить импорт.\n\nОшибка: {error}",
-            reply_markup=statements_keyboard(),
-        )
+        await callback.message.edit_text(f"Не удалось откатить импорт.\n\nОшибка: {error}", reply_markup=statements_keyboard())
         await callback.answer()
         return
 
     if not result["rolled_back"]:
         text = "Импортированных PDF для отката нет."
     else:
-        text = (
-            "Последний импорт PDF откачен.\n\n"
-            f"Файл: {result['file_name']}\n"
-            f"Удалено операций: {result['deleted_count']}"
-        )
-
+        text = f"Последний импорт PDF откачен.\n\nФайл: {result['file_name']}\nУдалено операций: {result['deleted_count']}"
     await callback.message.edit_text(text, reply_markup=statements_keyboard())
     await callback.answer()
 
 
 @router.callback_query(F.data == "menu:reports")
 async def cb_reports(callback: CallbackQuery) -> None:
-    await callback.message.edit_text(
-        "📊 Отчёты\n\n"
-        "Команды:\n"
-        "/report — общий отчёт по доходам и расходам\n"
-        "/transactions — последние операции",
-        reply_markup=back_keyboard(),
+    await callback.message.edit_text("📊 Отчёты", reply_markup=reports_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "report:summary")
+async def cb_report_summary(callback: CallbackQuery) -> None:
+    report = get_report()
+    category_lines = [f"{item['category']}: {format_money(float(item['total']))}" for item in report["expenses_by_category"]]
+    if not category_lines:
+        category_lines.append("Расходов пока нет.")
+    text = (
+        "Отчёт по бюджету:\n\n"
+        f"Доходы: {format_money(float(report['income_total']))}\n"
+        f"Расходы: {format_money(float(report['expense_total']))}\n"
+        f"Баланс: {format_money(float(report['balance']))}\n\n"
+        "Расходы по категориям:\n" + "\n".join(category_lines)
     )
+    await callback.message.edit_text(text[:3900], reply_markup=reports_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "report:transactions")
+async def cb_report_transactions(callback: CallbackQuery) -> None:
+    transactions = list_recent_transactions(limit=10)
+    if not transactions:
+        text = "Операций пока нет."
+    else:
+        lines = []
+        for item in transactions:
+            sign = "-" if item["type"] == "expense" else "+"
+            lines.append(f"#{item['id']} {sign}{format_money(float(item['amount']))} {item['category']} — {item['comment'] or '-'}")
+        text = "Последние операции:\n\n" + "\n".join(lines)
+    await callback.message.edit_text(text[:3900], reply_markup=reports_keyboard())
     await callback.answer()
 
 
 @router.callback_query(F.data == "menu:regular")
 async def cb_regular(callback: CallbackQuery) -> None:
+    await callback.message.edit_text("🔁 Регулярные платежи", reply_markup=regular_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "regular:list")
+async def cb_regular_list(callback: CallbackQuery) -> None:
+    payments = list_regular_payments()
+    if not payments:
+        text = "Регулярных платежей пока нет."
+    else:
+        lines = []
+        for item in payments:
+            amount = format_money(float(item["amount"])) if item["amount"] is not None else "без суммы"
+            last_paid = item["last_paid_at"] or "не отмечено"
+            category = item["category"] or "без категории"
+            lines.append(
+                f"#{item['id']} — {item['day_of_month']} число — {item['title']}\n"
+                f"   Сумма: {amount}; Категория: {category}; Последнее выполнение: {last_paid}"
+            )
+        text = "Регулярные платежи:\n\n" + "\n".join(lines)
+    await callback.message.edit_text(text[:3900], reply_markup=regular_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "regular:paid_help")
+async def cb_regular_paid_help(callback: CallbackQuery) -> None:
+    await callback.message.edit_text("Отметить платёж выполненным:\n\n/regular_paid <id>\n\nПример:\n/regular_paid 6", reply_markup=regular_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "regular:add_help")
+async def cb_regular_add_help(callback: CallbackQuery) -> None:
     await callback.message.edit_text(
-        "🔁 Регулярные платежи\n\n"
-        "Команды:\n"
-        "/regular — список регулярных платежей\n"
-        "/regular_paid <id> — отметить выполненным\n"
-        "/regular_add <день> <сумма|- > <категория|- > <название> — добавить платёж\n"
-        "/calendar_sync — синхронизировать с Google Calendar",
-        reply_markup=back_keyboard(),
+        "Добавить регулярный платёж:\n\n"
+        "/regular_add <день> <сумма|- > <категория|- > <название>\n\n"
+        "Пример:\n/regular_add 15 500 Интернет Оплата хостинга",
+        reply_markup=regular_keyboard(),
     )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "regular:calendar_sync")
+async def cb_regular_calendar_sync(callback: CallbackQuery) -> None:
+    try:
+        result = sync_regular_payments_to_calendar()
+        text = f"Google Calendar синхронизирован.\n\nКалендарь: {result['calendar_name']}\nСоздано событий: {result['created_count']}"
+    except Exception as error:
+        text = f"Не удалось синхронизировать Google Calendar.\n\nОшибка: {error}"
+    await callback.message.edit_text(text[:3900], reply_markup=regular_keyboard())
     await callback.answer()
 
 
 @router.callback_query(F.data == "menu:settings")
 async def cb_settings(callback: CallbackQuery) -> None:
-    await callback.message.edit_text(
-        "⚙️ Настройки\n\n"
-        "Команды:\n"
-        "/categories — категории бюджета\n"
-        "/category_add <название> — добавить категорию\n"
-        "/rules — правила классификации\n"
-        "/rule_add <категория> <ключевое слово> — добавить правило\n"
-        "/classify <текст> — проверить классификацию",
-        reply_markup=back_keyboard(),
-    )
+    await callback.message.edit_text("⚙️ Настройки", reply_markup=settings_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "settings:categories")
+async def cb_settings_categories(callback: CallbackQuery) -> None:
+    categories = list_categories()
+    lines = [f"{index}. {name}" for index, name in enumerate(categories, start=1)]
+    await callback.message.edit_text("Категории бюджета:\n\n" + "\n".join(lines), reply_markup=settings_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "settings:rules")
+async def cb_settings_rules(callback: CallbackQuery) -> None:
+    rules = list_classification_rules()
+    if not rules:
+        text = "Правил классификации пока нет."
+    else:
+        lines = [f"#{item['id']} {item['keyword']} → {item['category']}" for item in rules[:80]]
+        text = "Правила классификации:\n\n" + "\n".join(lines)
+        if len(rules) > 80:
+            text += f"\n\nПоказано 80 из {len(rules)}. Полный список: /rules"
+    await callback.message.edit_text(text[:3900], reply_markup=settings_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "settings:category_help")
+async def cb_settings_category_help(callback: CallbackQuery) -> None:
+    await callback.message.edit_text("Добавить категорию:\n\n/category_add <название>\n\nПример:\n/category_add Страховки", reply_markup=settings_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "settings:rule_help")
+async def cb_settings_rule_help(callback: CallbackQuery) -> None:
+    await callback.message.edit_text("Добавить правило:\n\n/rule_add <категория> <ключевое слово>\n\nПример:\n/rule_add Продукты FixPrice", reply_markup=settings_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "settings:classify_help")
+async def cb_settings_classify_help(callback: CallbackQuery) -> None:
+    await callback.message.edit_text("Проверить классификацию:\n\n/classify <текст>\n\nПример:\n/classify LUKOIL AZS 1500", reply_markup=settings_keyboard())
     await callback.answer()
 
 
 @router.callback_query(F.data == "menu:admin")
 async def cb_admin(callback: CallbackQuery) -> None:
-    await callback.message.edit_text(
-        "🛠 Админ\n\n"
-        "Команды:\n"
-        "/db — состояние SQLite\n"
-        "/ping — проверка связи\n"
-        "/help — полный список команд\n"
-        "/calendar_sync — синхронизация Google Calendar\n\n"
-        "CSV правил: config/classification_rules.csv",
-        reply_markup=back_keyboard(),
+    await callback.message.edit_text("🛠 Админ", reply_markup=admin_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "admin:db")
+async def cb_admin_db(callback: CallbackQuery) -> None:
+    status = get_db_status()
+    text = (
+        "SQLite подключена\n\n"
+        f"Schema: {status['schema_version']}\n"
+        f"Categories: {status['category_count']}\n"
+        f"Transactions: {status['transaction_count']}\n"
+        f"Regular: {status['regular_count']}\n"
+        f"Rules: {status['rules_count']}\n"
+        f"Path: {status['path']}"
     )
+    await callback.message.edit_text(text, reply_markup=admin_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "admin:ping")
+async def cb_admin_ping(callback: CallbackQuery) -> None:
+    await callback.message.edit_text("pong", reply_markup=admin_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "admin:calendar_sync")
+async def cb_admin_calendar_sync(callback: CallbackQuery) -> None:
+    try:
+        result = sync_regular_payments_to_calendar()
+        text = f"Google Calendar синхронизирован.\n\nКалендарь: {result['calendar_name']}\nСоздано событий: {result['created_count']}"
+    except Exception as error:
+        text = f"Не удалось синхронизировать Google Calendar.\n\nОшибка: {error}"
+    await callback.message.edit_text(text[:3900], reply_markup=admin_keyboard())
     await callback.answer()
