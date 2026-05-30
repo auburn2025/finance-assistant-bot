@@ -7,5 +7,6 @@ services:
       - .env
     volumes:
       - ./data:/app/data
+      - ./config:/app/config
       - ./credentials.json:/app/credentials.json:ro
       - ./token.json:/app/token.json
