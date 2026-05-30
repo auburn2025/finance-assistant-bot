@@ -3,6 +3,7 @@ import logging
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
+from bot.file_storage import list_uploaded_files, save_pdf_document
 
 from bot.calendar_service import sync_regular_payments_to_calendar
 from bot.database import (
@@ -19,6 +20,7 @@ from bot.database import (
     list_regular_payments,
     mark_regular_paid,
 )
+
 
 router = Router()
 
@@ -82,6 +84,8 @@ async def cmd_start(message: Message) -> None:
         "/rule_add <категория> <ключевое слово> — добавить правило\n"
         "/classify <текст> — проверить категорию\n"
         "/calendar_sync — синхронизировать регулярные платежи с Google Calendar"
+        "/uploads — последние загруженные PDF\n"
+        
     )
 
 
@@ -113,6 +117,7 @@ async def cmd_help(message: Message) -> None:
         "/regular_add 15 500 Интернет Оплата хостинга\n"
         "/rule_add Продукты FixPrice\n"
         "/classify Покупка Магнит 1200"
+        "/uploads — показать последние загруженные PDF\n"
     )
 
 
@@ -374,6 +379,50 @@ async def cmd_calendar_sync(message: Message) -> None:
         f"Создано событий: {result['created_count']}"
     )
 
+@router.message(Command("uploads"))
+async def cmd_uploads(message: Message) -> None:
+    files = list_uploaded_files(limit=10)
+    if not files:
+        await message.answer("Загруженных PDF пока нет.")
+        return
+
+    lines = []
+    for item in files:
+        size_kb = int(item["size_bytes"]) / 1024
+        lines.append(
+            f"{item['name']}\n"
+            f"   Размер: {size_kb:.1f} KB\n"
+            f"   Дата: {item['modified_at']}"
+        )
+
+    await message.answer("Последние загруженные PDF:\n\n" + "\n".join(lines))
+
+
+@router.message(lambda message: message.document is not None)
+async def handle_document(message: Message) -> None:
+    document = message.document
+    if document is None:
+        return
+
+    if document.mime_type != "application/pdf" and not (document.file_name or "").lower().endswith(".pdf"):
+        await message.answer("Пока принимаю только PDF-файлы.")
+        return
+
+    try:
+        result = await save_pdf_document(message.bot, document)
+    except Exception as error:
+        logging.exception("Failed to save PDF document")
+        await message.answer(f"Не удалось сохранить PDF.\n\nОшибка: {error}")
+        return
+
+    size_kb = int(result["size_bytes"]) / 1024
+    await message.answer(
+        "PDF сохранён.\n\n"
+        f"Файл: {result['original_name']}\n"
+        f"Размер: {size_kb:.1f} KB\n"
+        f"Путь: {result['path']}\n\n"
+        "Разбор операций будет добавлен следующим шагом."
+    )
 
 @router.message()
 async def log_message(message: Message) -> None:
