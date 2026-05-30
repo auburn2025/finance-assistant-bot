@@ -513,6 +513,28 @@ def import_classification_rules_from_csv(csv_path: Path | None = None) -> dict[s
         "skipped_count": skipped_count,
     }
 
+def export_classification_rules_to_csv(csv_path: Path | None = None) -> dict[str, int | str]:
+    path = csv_path or CLASSIFICATION_RULES_CSV_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    rules = list_classification_rules()
+
+    with path.open("w", encoding="utf-8-sig", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=["keyword", "category"])
+        writer.writeheader()
+
+        for rule in rules:
+            writer.writerow(
+                {
+                    "keyword": rule["keyword"],
+                    "category": rule["category"],
+                }
+            )
+
+    return {
+        "exported_count": len(rules),
+        "path": str(path),
+    }
 
 def classify_text(text: str) -> str:
     normalized_text = text.lower()

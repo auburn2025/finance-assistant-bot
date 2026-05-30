@@ -12,6 +12,7 @@ from bot.database import (
     list_categories,
     list_classification_rules,
     list_recent_transactions,
+    export_classification_rules_to_csv,
     list_regular_payments,
 )
 from bot.file_storage import list_uploaded_files
@@ -104,10 +105,12 @@ def settings_keyboard() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [InlineKeyboardButton(text="📂 Категории", callback_data="settings:categories")],
             [InlineKeyboardButton(text="🧠 Правила", callback_data="settings:rules")],
+            [InlineKeyboardButton(text="💾 Экспорт правил в CSV", callback_data="settings:rules_export")],
             [InlineKeyboardButton(text="➕ Как добавить категорию", callback_data="settings:category_help")],
             [InlineKeyboardButton(text="➕ Как добавить правило", callback_data="settings:rule_help")],
             [InlineKeyboardButton(text="🧪 Проверка классификации", callback_data="settings:classify_help")],
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
+                       
         ]
     )
 
@@ -426,6 +429,21 @@ async def cb_settings_rules(callback: CallbackQuery) -> None:
         if len(rules) > 80:
             text += f"\n\nПоказано 80 из {len(rules)}. Полный список: /rules"
     await callback.message.edit_text(text[:3900], reply_markup=settings_keyboard())
+    await callback.answer()
+
+@router.callback_query(F.data == "settings:rules_export")
+async def cb_settings_rules_export(callback: CallbackQuery) -> None:
+    try:
+        result = export_classification_rules_to_csv()
+        text = (
+            "Правила экспортированы в CSV.\n\n"
+            f"Файл: {result['path']}\n"
+            f"Количество правил: {result['exported_count']}"
+        )
+    except Exception as error:
+        text = f"Не удалось экспортировать правила.\n\nОшибка: {error}"
+
+    await callback.message.edit_text(text, reply_markup=settings_keyboard())
     await callback.answer()
 
 

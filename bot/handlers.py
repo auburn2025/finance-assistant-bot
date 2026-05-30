@@ -26,6 +26,7 @@ from bot.database import (
     get_report,
     list_categories,
     list_classification_rules,
+    export_classification_rules_to_csv,
     list_recent_transactions,
     list_regular_payments,
     mark_regular_paid,
@@ -414,6 +415,21 @@ async def cmd_classify(message: Message) -> None:
     category = classify_text(text)
     await message.answer(f"Категория: {category}")
 
+@router.message(Command("rules_export"))
+async def cmd_rules_export(message: Message) -> None:
+    try:
+        result = export_classification_rules_to_csv()
+    except Exception as error:
+        await message.answer(
+            f"Не удалось экспортировать правила.\n\nОшибка: {error}"
+        )
+        return
+
+    await message.answer(
+        "Правила экспортированы в CSV.\n\n"
+        f"Файл: {result['path']}\n"
+        f"Количество правил: {result['exported_count']}"
+    )
 
 @router.message(Command("calendar_sync"))
 async def cmd_calendar_sync(message: Message) -> None:
