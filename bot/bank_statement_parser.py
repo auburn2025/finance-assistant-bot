@@ -107,9 +107,11 @@ class ParsedOperation:
 def parse_rub_amount(raw_value: str) -> float:
     normalized = (
         raw_value.replace("–", "-")
+        .replace("₽", "")
         .replace(" ", "")
         .replace("\u00a0", "")
         .replace(",", ".")
+        .strip()
     )
     return float(normalized)
 
