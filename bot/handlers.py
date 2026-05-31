@@ -144,6 +144,25 @@ def parse_transaction_command(text: str) -> tuple[float, str, str | None]:
     comment = parts[3] if len(parts) > 3 else None
     return amount, category, comment
 
+def parse_quick_expense_command(text: str) -> tuple[float, str, str | None]:
+    payload = text.replace("/quick_expense", "", 1).strip()
+
+    parts = [part.strip() for part in payload.split("=>")]
+
+    if len(parts) < 2:
+        raise ValueError(
+            "Формат: /quick_expense <сумма> => <категория> => <комментарий>"
+        )
+
+    amount = parse_amount(parts[0])
+    category = parts[1]
+    comment = parts[2] if len(parts) >= 3 and parts[2] else None
+
+    if not category:
+        raise ValueError("Категория не должна быть пустой")
+
+    return amount, category, comment
+
 
 def parse_regular_add_command(text: str) -> tuple[int, float | None, str | None, str]:
     parts = text.split(maxsplit=4)
@@ -222,6 +241,7 @@ async def cmd_help(message: Message) -> None:
         "/budget_limits — Показать лимиты бюджета\n"
         "/budget_report — Показать отчёт по бюджету\n"
         "/transaction_delete <id> — удалить операцию\n"
+        "/quick_expense — быстро добавить расход <сумма> Формат:=> <категория> => <комментарий>\n"
     )
 
 
@@ -294,6 +314,33 @@ async def cmd_expense(message: Message) -> None:
     if warning:
         await message.answer(warning)
 
+@router.message(Command("quick_expense"))
+async def cmd_quick_expense(message: Message) -> None:
+    try:
+        amount, category, comment = parse_quick_expense_command(message.text or "")
+        transaction_id = add_transaction("expense", amount, category, comment)
+    except ValueError as error:
+        await message.answer(
+            "Не удалось добавить расход.\n\n"
+            "Формат:\n"
+            "/quick_expense <сумма> => <категория> => <комментарий>\n\n"
+            "Примеры:\n"
+            "/quick_expense 150 => Продукты => Магнит\n"
+            "/quick_expense 2000 => Автомобиль / бензин => Газпром АЗС\n\n"
+            f"Ошибка: {error}"
+        )
+        return
+
+    await message.answer(
+        f"Расход добавлен #{transaction_id}\n"
+        f"Сумма: {format_money(amount)}\n"
+        f"Категория: {category}\n"
+        f"Комментарий: {comment or '-'}"
+    )
+
+    warning = build_limit_warning_text(category)
+    if warning:
+        await message.answer(warning)
 
 @router.message(Command("income"))
 async def cmd_income(message: Message) -> None:
