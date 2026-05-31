@@ -41,6 +41,7 @@ from bot.database import (
     delete_transaction,
     update_transaction_category,
     create_database_backup,
+    mark_regular_unpaid,
 )
 
 
@@ -196,6 +197,7 @@ async def cmd_start(message: Message) -> None:
         "/report — текущий отчёт\n"
         "/regular — регулярные платежи\n"
         "/regular_paid <id> — отметить регулярный платёж\n"
+        "/regular_unpaid <id> — отметить регулярный платёж невыполненным\n"
         "/regular_add <день> <сумма|- > <категория|- > <название> — добавить регулярный платёж\n"
         "/rules — правила классификации\n"
         "/rule_add <категория> <ключевое слово> — добавить правило\n"
@@ -511,6 +513,34 @@ async def cmd_regular(message: Message) -> None:
         )
 
     await message.answer("Регулярные платежи:\n\n" + "\n".join(lines))
+
+@router.message(Command("regular_unpaid"))
+async def cmd_regular_unpaid(message: Message) -> None:
+    parts = (message.text or "").split(maxsplit=1)
+
+    if len(parts) < 2:
+        await message.answer(
+            "Укажи id регулярного платежа.\n\n"
+            "Пример:\n"
+            "/regular_unpaid 1"
+        )
+        return
+
+    try:
+        payment_id = int(parts[1])
+    except ValueError:
+        await message.answer("id должен быть числом.")
+        return
+
+    updated = mark_regular_unpaid(payment_id)
+
+    if not updated:
+        await message.answer(f"Регулярный платёж #{payment_id} не найден.")
+        return
+
+    await message.answer(
+        f"Отметка выполнения регулярного платежа #{payment_id} снята."
+    )
 
 @router.message(Command("upcoming"))
 async def cmd_upcoming(message: Message) -> None:

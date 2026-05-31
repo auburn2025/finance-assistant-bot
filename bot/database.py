@@ -956,3 +956,21 @@ def list_upcoming_regular_payments(days_ahead: int = 7) -> list[dict]:
 
     result.sort(key=lambda item: item["days_left"])
     return result
+
+def mark_regular_unpaid(payment_id: int) -> bool:
+    init_db()
+
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            UPDATE regular_payments
+            SET last_paid_at = NULL
+            WHERE id = ?
+              AND is_active = 1
+            """,
+            (payment_id,),
+        )
+
+        connection.commit()
+
+    return cursor.rowcount > 0

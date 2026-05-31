@@ -22,6 +22,8 @@ from bot.database import (
     check_budget_limits,   
     create_database_backup,
     mark_regular_paid,
+    mark_regular_unpaid,
+
 )
 
 from bot.file_storage import list_uploaded_files
@@ -688,6 +690,27 @@ async def cb_regular_list(callback: CallbackQuery) -> None:
         text = "Регулярные платежи:\n\n" + "\n".join(lines)
     await callback.message.edit_text(text[:3900], reply_markup=regular_keyboard())
     await callback.answer()
+
+@router.callback_query(F.data.startswith("regular_unpaid:"))
+async def cb_regular_unpaid_inline(callback: CallbackQuery) -> None:
+    raw_id = callback.data.split(":", 1)[1]
+
+    try:
+        payment_id = int(raw_id)
+    except ValueError:
+        await callback.answer("Некорректный id платежа", show_alert=True)
+        return
+
+    updated = mark_regular_unpaid(payment_id)
+
+    if not updated:
+        await callback.answer("Платёж не найден", show_alert=True)
+        return
+
+    await callback.message.answer(
+        f"Отметка выполнения регулярного платежа #{payment_id} снята."
+    )
+    await callback.answer("Отметка снята")
 
 
 @router.callback_query(F.data == "regular:paid_help")
