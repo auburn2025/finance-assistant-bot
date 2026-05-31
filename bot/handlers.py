@@ -506,10 +506,12 @@ async def cmd_regular(message: Message) -> None:
     for item in payments:
         amount = format_money(float(item["amount"])) if item["amount"] is not None else "без суммы"
         last_paid = item["last_paid_at"] or "не отмечено"
+        status = "✅ выполнено" if item.get("is_paid_for_period") else "⏳ ожидает"
         category = item["category"] or "без категории"
         lines.append(
             f"#{item['id']} — {item['day_of_month']} число — {item['title']}\n"
-            f"   Сумма: {amount}; Категория: {category}; Последнее выполнение: {last_paid}"
+            f"   Статус: {status}; Сумма: {amount}; Категория: {category}; Последнее выполнение: {last_paid}"
+
         )
 
     await message.answer("Регулярные платежи:\n\n" + "\n".join(lines))

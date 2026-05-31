@@ -396,7 +396,17 @@ def list_regular_payments() -> list[dict[str, str]]:
             """
         ).fetchall()
 
-    return [dict(row) for row in rows]
+    result = []
+
+    for row in rows:
+        item = dict(row)
+        item["is_paid_for_period"] = is_regular_payment_paid_for_period(
+            int(item["day_of_month"]),
+            item.get("last_paid_at"),
+        )
+        result.append(item)
+
+    return result
 
 
 def add_regular_payment(
@@ -956,6 +966,57 @@ def list_upcoming_regular_payments(days_ahead: int = 7) -> list[dict]:
 
     result.sort(key=lambda item: item["days_left"])
     return result
+
+def is_regular_payment_paid_for_period(day_of_month: int, last_paid_at: str | None) -> bool:
+    if not last_paid_at:
+        return False
+
+    today = datetime.now().date()
+
+    try:
+        last_paid_date = datetime.fromisoformat(last_paid_at).date()
+    except ValueError:
+        return False
+
+    try:
+        due_date = today.replace(day=day_of_month)
+    except ValueError:
+        return False
+
+    if due_date < today:
+        if today.month == 12:
+            next_year = today.year + 1
+            next_month = 1
+        else:
+            next_year = today.year
+            next_month = today.month + 1
+
+        try:
+            due_date = due_date.replace(
+                year=next_year,
+                month=next_month,
+                day=day_of_month,
+            )
+        except ValueError:
+            return False
+
+    if due_date.month == 1:
+        previous_year = due_date.year - 1
+        previous_month = 12
+    else:
+        previous_year = due_date.year
+        previous_month = due_date.month - 1
+
+    try:
+        previous_due_date = due_date.replace(
+            year=previous_year,
+            month=previous_month,
+            day=day_of_month,
+        )
+    except ValueError:
+        return False
+
+    return previous_due_date <= last_paid_date <= due_date
 
 def mark_regular_unpaid(payment_id: int) -> bool:
     init_db()
