@@ -30,11 +30,16 @@ async def main() -> None:
     dispatcher = Dispatcher()
 
     asyncio.create_task(
-        regular_payment_reminder_loop(
-            bot,
-            settings.notify_chat_id,
-        )
+    regular_payment_reminder_loop(
+        bot,
+        settings.notify_chat_id,
+        reminder_times=[
+            (9, 30),
+            (13, 30),
+            (19, 15),
+        ],
     )
+)
 
     dispatcher.include_router(menu_router)
     dispatcher.include_router(expense_wizard_router)

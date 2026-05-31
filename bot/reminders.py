@@ -48,22 +48,40 @@ def build_upcoming_reminder_text(days_ahead: int = 7) -> str | None:
 async def regular_payment_reminder_loop(
     bot: Bot,
     notify_chat_id: int | None,
-    hour: int = 9,
-    minute: int = 0,
+    reminder_times: list[tuple[int, int]] | None = None,
     days_ahead: int = 7,
 ) -> None:
     if notify_chat_id is None:
         logging.info("Regular reminder disabled: NOTIFY_CHAT_ID is not set")
         return
 
+    if reminder_times is None:
+        reminder_times = [
+            (9, 30),
+            (13, 30),
+            (19, 15),
+        ]
+
     while True:
         now = datetime.now()
-        next_run = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
 
-        if next_run <= now:
-            next_run += timedelta(days=1)
+        candidates = []
+        for hour, minute in reminder_times:
+            run_at = now.replace(
+                hour=hour,
+                minute=minute,
+                second=0,
+                microsecond=0,
+            )
 
+            if run_at <= now:
+                run_at += timedelta(days=1)
+
+            candidates.append(run_at)
+
+        next_run = min(candidates)
         sleep_seconds = (next_run - now).total_seconds()
+
         logging.info("Next regular reminder run at %s", next_run)
 
         await asyncio.sleep(sleep_seconds)
@@ -72,5 +90,8 @@ async def regular_payment_reminder_loop(
             text = build_upcoming_reminder_text(days_ahead)
             if text:
                 await bot.send_message(notify_chat_id, text)
+                logging.info("Regular payment reminder sent")
+            else:
+                logging.info("Regular payment reminder skipped: no upcoming payments")
         except Exception:
             logging.exception("Failed to send regular payment reminder")
