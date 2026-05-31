@@ -711,3 +711,37 @@ def get_budget_report(year: int, month: int) -> list[dict]:
         )
 
     return result
+def check_budget_limits(year: int, month: int) -> list[dict]:
+    report = get_budget_report(year, month)
+
+    result = []
+
+    for item in report:
+        limit = float(item["limit"])
+        actual = float(item["actual"])
+
+        if limit <= 0:
+            continue
+
+        percent = round((actual / limit) * 100, 1)
+
+        status = "green"
+
+        if percent >= 100:
+            status = "red"
+        elif percent >= 80:
+            status = "yellow"
+
+        result.append(
+            {
+                "category": item["category"],
+                "limit": limit,
+                "actual": actual,
+                "percent": percent,
+                "status": status,
+            }
+        )
+
+    result.sort(key=lambda x: x["percent"], reverse=True)
+
+    return result

@@ -36,6 +36,7 @@ from bot.database import (
     set_budget_limit,
     get_budget_limits,
     get_budget_report,
+    check_budget_limits,
 )
 
 
@@ -766,31 +767,95 @@ async def cmd_budget_report(message: Message) -> None:
     )
 
     if not report:
-        await message.answer("Лимиты не настроены.")
+        await message.answer(
+            "Лимиты пока не настроены."
+        )
         return
 
-    total_limit = 0
-    total_actual = 0
+    total_limit = 0.0
+    total_actual = 0.0
 
     lines = []
 
     for item in report:
-        total_limit += item["limit"]
-        total_actual += item["actual"]
+        limit = float(item["limit"])
+        actual = float(item["actual"])
+        delta = float(item["delta"])
+        percent = float(item["percent"])
+
+        total_limit += limit
+        total_actual += actual
+
+        status = "🟢"
+
+        if percent >= 100:
+            status = "🔴"
+        elif percent >= 80:
+            status = "🟡"
+
+        if delta > 0:
+            delta_text = f"Перерасход: {format_money(delta)}"
+        else:
+            delta_text = f"Остаток бюджета: {format_money(abs(delta))}"
 
         lines.append(
-            f"{item['category']}\n"
-            f"Лимит: {format_money(item['limit'])}\n"
-            f"Факт: {format_money(item['actual'])}\n"
-            f"Отклонение: {format_money(item['delta'])}\n"
+            f"{status} {item['category']}\n"
+            f"Лимит: {format_money(limit)}\n"
+            f"Факт: {format_money(actual)}\n"
+            f"Использовано: {percent}%\n"
+            f"{delta_text}"
         )
+
+    total_delta = total_actual - total_limit
+
+    if total_delta > 0:
+        total_delta_text = f"Общий перерасход: {format_money(total_delta)}"
+    else:
+        total_delta_text = f"Общий остаток бюджета: {format_money(abs(total_delta))}"
 
     await message.answer(
         f"План: {format_money(total_limit)}\n"
         f"Факт: {format_money(total_actual)}\n"
-        f"Отклонение: {format_money(total_actual-total_limit)}\n\n"
-        + "\n".join(lines)
-    )    
+        f"{total_delta_text}\n\n"
+        + "\n\n".join(lines)
+    )
+
+@router.message(Command("check_limits"))
+async def cmd_check_limits(message: Message) -> None:
+    now = datetime.now()
+
+    items = check_budget_limits(
+        now.year,
+        now.month,
+    )
+
+    if not items:
+        await message.answer(
+            "Лимиты пока не настроены."
+        )
+        return
+
+    lines = []
+
+    for item in items:
+        icon = "🟢"
+
+        if item["status"] == "red":
+            icon = "🔴"
+        elif item["status"] == "yellow":
+            icon = "🟡"
+
+        lines.append(
+            f"{icon} {item['category']}\n"
+            f"{item['percent']}% "
+            f"({format_money(item['actual'])} из "
+            f"{format_money(item['limit'])})"
+        )
+
+    await message.answer(
+        "Контроль лимитов:\n\n"
+        + "\n\n".join(lines)
+    )
 
 @router.message()
 async def log_message(message: Message) -> None:

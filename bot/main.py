@@ -34,7 +34,12 @@ async def main() -> None:
         BotCommand(command="main", description="Главное меню"),
         BotCommand(command="report", description="Общий отчёт"),
         BotCommand(command="month_report", description="Отчёт за месяц"),
+        BotCommand(command="budget_report", description="План/факт бюджета"),
+        BotCommand(command="budget_limits", description="Лимиты бюджета"),
+        BotCommand(command="check_limits", description="Контроль лимитов бюджета"),
         BotCommand(command="help", description="Помощь"),
+        
+
     ]
 )
     await dispatcher.start_polling(bot)
