@@ -30,6 +30,12 @@ def parse_amount(raw_value: str) -> float:
         raise ValueError("Amount must not be negative")
     return amount
 
+def settings_back_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="⬅️ Настройки", callback_data="menu:settings")]
+        ]
+    )
 
 def build_category_keyboard() -> InlineKeyboardMarkup:
     categories = list_categories()
@@ -142,7 +148,10 @@ async def cb_budget_limit_category(callback: CallbackQuery, state: FSMContext) -
 @router.callback_query(F.data == "budget_cancel")
 async def cb_budget_limit_cancel(callback: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
-    await callback.message.edit_text("Настройка лимита отменена.")
+    await callback.message.edit_text(
+        "Настройка лимита отменена.",
+        reply_markup=settings_back_keyboard(),
+    )
     await callback.answer()
 
 

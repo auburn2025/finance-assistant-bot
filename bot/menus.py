@@ -219,8 +219,7 @@ def budget_keyboard() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [InlineKeyboardButton(text="💰 План / факт", callback_data="budget:report")],
             [InlineKeyboardButton(text="⚠️ Контроль лимитов", callback_data="budget:limits_check")],
-            [InlineKeyboardButton(text="📋 Лимиты бюджета", callback_data="budget:limits")],
-            [InlineKeyboardButton(text="⚙️ Настроить лимит", callback_data="budget:set_limit")],
+            [InlineKeyboardButton(text="📋 Лимиты бюджета", callback_data="budget:limits")],            
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
         ]
     )
@@ -228,9 +227,10 @@ def budget_keyboard() -> InlineKeyboardMarkup:
 def regular_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="🔁 Список платежей", callback_data="regular:list")],
             [InlineKeyboardButton(text="🔔 Ближайшие платежи", callback_data="regular:upcoming")],
-            [InlineKeyboardButton(text="✅ Как отметить платёж", callback_data="regular:paid_help")],
+            [InlineKeyboardButton(text="🔁 Все платежи", callback_data="regular:list")],
+            [InlineKeyboardButton(text="✅ Как отметить", callback_data="regular:paid_help")],
+            [InlineKeyboardButton(text="↩️ Как снять отметку", callback_data="regular:unpaid_help")],
             [InlineKeyboardButton(text="➕ Как добавить платёж", callback_data="regular:add_help")],
             [InlineKeyboardButton(text="📅 Синхронизация календаря", callback_data="regular:calendar_sync")],
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
@@ -242,6 +242,7 @@ def settings_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="📂 Категории", callback_data="settings:categories")],
+            [InlineKeyboardButton(text="⚙️ Настроить лимит", callback_data="budget:set_limit")],
             [InlineKeyboardButton(text="🧠 Правила", callback_data="settings:rules")],
             [InlineKeyboardButton(text="💾 Экспорт правил в CSV", callback_data="settings:rules_export")],
             [InlineKeyboardButton(text="➕ Как добавить категорию", callback_data="settings:category_help")],
@@ -722,6 +723,18 @@ async def cb_regular_paid_help(callback: CallbackQuery) -> None:
     await callback.message.edit_text("Отметить платёж выполненным:\n\n/regular_paid <id>\n\nПример:\n/regular_paid 6", reply_markup=regular_keyboard())
     await callback.answer()
 
+@router.callback_query(F.data == "regular:unpaid_help")
+async def cb_regular_unpaid_help(callback: CallbackQuery) -> None:
+    await callback.message.edit_text(
+        "Снять отметку выполнения регулярного платежа:\n\n"
+        "/regular_unpaid <id>\n\n"
+        "Пример:\n"
+        "/regular_unpaid 1\n\n"
+        "ID платежа можно посмотреть в разделе:\n"
+        "🔁 Все платежи",
+        reply_markup=regular_keyboard(),
+    )
+    await callback.answer()
 
 @router.callback_query(F.data == "regular:add_help")
 async def cb_regular_add_help(callback: CallbackQuery) -> None:
@@ -732,6 +745,8 @@ async def cb_regular_add_help(callback: CallbackQuery) -> None:
         reply_markup=regular_keyboard(),
     )
     await callback.answer()
+
+
 
 
 @router.callback_query(F.data == "regular:calendar_sync")
