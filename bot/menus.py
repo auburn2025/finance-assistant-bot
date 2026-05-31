@@ -11,13 +11,15 @@ from bot.calendar_service import sync_regular_payments_to_calendar
 from bot.database import (
     get_db_status,
     get_report,
+    get_month_report,
     list_categories,
     list_classification_rules,
     list_recent_transactions,
     export_classification_rules_to_csv,
     list_regular_payments,
-    check_budget_limits,
+    check_budget_limits,    
 )
+
 from bot.file_storage import list_uploaded_files
 from bot.pdf_parser import extract_text_from_pdf, get_latest_pdf
 from bot.statement_importer import (
@@ -32,6 +34,11 @@ router = Router()
 def format_money(value: float) -> str:
     return f"{value:,.2f}".replace(",", " ").replace(".", ",") + " ₽"
 
+
+def get_previous_month(year: int, month: int) -> tuple[int, int]:
+    if month == 1:
+        return year - 1, 12
+    return year, month - 1
 
 def build_budget_import_warning_text() -> str | None:
     now = datetime.now()
@@ -112,9 +119,10 @@ def statements_keyboard() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="❓ Неклассифицированные", callback_data="stmt:uncategorized")],
             [
                 InlineKeyboardButton(text="✅ Импорт", callback_data="stmt:import"),
-                InlineKeyboardButton(text="↩️ Откат", callback_data="stmt:rollback"),
+                InlineKeyboardButton(text="📚 Импорты", callback_data="stmt:imports"),
+                
             ],
-            [InlineKeyboardButton(text="📚 Импорты", callback_data="stmt:imports")],
+            [InlineKeyboardButton(text="↩️ Откат", callback_data="stmt:rollback")],
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
         ]
     )
@@ -124,6 +132,8 @@ def reports_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="📊 Общий отчёт", callback_data="report:summary")],
+            [InlineKeyboardButton(text="📅 Текущий месяц", callback_data="report:month_current")],
+            [InlineKeyboardButton(text="📅 Прошлый месяц", callback_data="report:month_previous")],
             [InlineKeyboardButton(text="🧾 Последние операции", callback_data="report:transactions")],
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
         ]
@@ -167,6 +177,33 @@ def admin_keyboard() -> InlineKeyboardMarkup:
         ]
     )
 
+def build_month_report_text(year: int, month: int) -> str:
+    report = get_month_report(year, month)
+
+    category_lines = [
+        f"{item['category']}: {format_money(float(item['total']))}"
+        for item in report["expenses_by_category"]
+    ]
+    if not category_lines:
+        category_lines.append("Расходов за месяц пока нет.")
+
+    source_lines = [
+        f"{item['source']}: {format_money(float(item['total']))}"
+        for item in report["expenses_by_source"]
+    ]
+    if not source_lines:
+        source_lines.append("Источников пока нет.")
+
+    return (
+        f"Отчёт за {month:02d}.{year}\n\n"
+        f"Доходы: {format_money(float(report['income_total']))}\n"
+        f"Расходы: {format_money(float(report['expense_total']))}\n"
+        f"Баланс: {format_money(float(report['balance']))}\n\n"
+        "Расходы по категориям:\n"
+        + "\n".join(category_lines)
+        + "\n\nИсточники:\n"
+        + "\n".join(source_lines)
+    )
 
 @router.message(Command("main"))
 async def cmd_main(message: Message) -> None:
@@ -398,6 +435,21 @@ async def cb_report_summary(callback: CallbackQuery) -> None:
     await callback.message.edit_text(text[:3900], reply_markup=reports_keyboard())
     await callback.answer()
 
+@router.callback_query(F.data == "report:month_current")
+async def cb_report_month_current(callback: CallbackQuery) -> None:
+    now = datetime.now()
+    text = build_month_report_text(now.year, now.month)
+    await callback.message.edit_text(text[:3900], reply_markup=reports_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "report:month_previous")
+async def cb_report_month_previous(callback: CallbackQuery) -> None:
+    now = datetime.now()
+    year, month = get_previous_month(now.year, now.month)
+    text = build_month_report_text(year, month)
+    await callback.message.edit_text(text[:3900], reply_markup=reports_keyboard())
+    await callback.answer()
 
 @router.callback_query(F.data == "report:transactions")
 async def cb_report_transactions(callback: CallbackQuery) -> None:
