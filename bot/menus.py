@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from pathlib import Path
+
 from aiogram import F, Router
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, FSInputFile
 from bot.bank_statement_parser import build_statement_preview, parse_statement_text
 from bot.calendar_service import sync_regular_payments_to_calendar
 from bot.database import (
@@ -25,7 +27,7 @@ from bot.database import (
     mark_regular_unpaid,
 
 )
-
+from bot.export_service import export_transactions_csv
 from bot.file_storage import list_uploaded_files
 from bot.pdf_parser import extract_text_from_pdf, get_latest_pdf
 from bot.statement_importer import (
@@ -209,6 +211,8 @@ def reports_keyboard() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="📊 Общий отчёт", callback_data="report:summary")],
             [InlineKeyboardButton(text="📅 Текущий месяц", callback_data="report:month_current")],
             [InlineKeyboardButton(text="📅 Прошлый месяц", callback_data="report:month_previous")],
+            [InlineKeyboardButton(text="📤 CSV: все операции", callback_data="export:transactions")],
+            [InlineKeyboardButton(text="📤 CSV: текущий месяц", callback_data="export:month_current")],
             [InlineKeyboardButton(text="🧾 Последние операции", callback_data="report:transactions")],
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
         ]
@@ -636,6 +640,48 @@ async def cb_report_transactions(callback: CallbackQuery) -> None:
             lines.append(f"#{item['id']} {sign}{format_money(float(item['amount']))} {item['category']} — {item['comment'] or '-'}")
         text = "Последние операции:\n\n" + "\n".join(lines)
     await callback.message.edit_text(text[:3900], reply_markup=reports_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "export:transactions")
+async def cb_export_transactions(callback: CallbackQuery) -> None:
+    result = export_transactions_csv()
+    path = Path(result["path"])
+
+    try:
+        await callback.message.answer_document(
+            FSInputFile(
+                path,
+                filename=result["file_name"],
+            ),
+            caption=f"Экспорт всех операций: {result['rows_count']} строк.",
+        )
+    finally:
+        path.unlink(missing_ok=True)
+
+    await callback.answer()
+
+
+@router.callback_query(F.data == "export:month_current")
+async def cb_export_month_current(callback: CallbackQuery) -> None:
+    now = datetime.now()
+    result = export_transactions_csv(year=now.year, month=now.month)
+    path = Path(result["path"])
+
+    try:
+        await callback.message.answer_document(
+            FSInputFile(
+                path,
+                filename=result["file_name"],
+            ),
+            caption=(
+                f"Экспорт операций за {now.month:02d}.{now.year}: "
+                f"{result['rows_count']} строк."
+            ),
+        )
+    finally:
+        path.unlink(missing_ok=True)
+
     await callback.answer()
 
 
