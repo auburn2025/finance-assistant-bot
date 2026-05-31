@@ -787,3 +787,36 @@ def delete_transaction(transaction_id: int) -> bool:
         connection.commit()
 
     return cursor.rowcount > 0
+
+def update_transaction_category(transaction_id: int, category_name: str) -> bool:
+    init_db()
+
+    with get_connection() as connection:
+        category = connection.execute(
+            """
+            SELECT id
+            FROM categories
+            WHERE lower(name) = lower(?)
+              AND is_active = 1
+            """,
+            (category_name,),
+        ).fetchone()
+
+        if category is None:
+            raise ValueError(f"Unknown category: {category_name}")
+
+        cursor = connection.execute(
+            """
+            UPDATE transactions
+            SET category_id = ?
+            WHERE id = ?
+            """,
+            (
+                int(category["id"]),
+                transaction_id,
+            ),
+        )
+
+        connection.commit()
+
+    return cursor.rowcount > 0

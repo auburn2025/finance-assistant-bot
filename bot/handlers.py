@@ -38,6 +38,7 @@ from bot.database import (
     get_budget_report,
     check_budget_limits,
     delete_transaction,
+    update_transaction_category,
 )
 
 
@@ -227,6 +228,12 @@ async def cmd_help(message: Message) -> None:
         "/rules — показать правила классификации\n"
         "/rule_add <категория> <ключевое слово> — добавить правило\n"
         "/classify <текст> — проверить классификацию\n"
+        "/transaction_category <id> => <категория> — изменить категорию операции\n"
+        "/budget_set — Установить лимиты бюджета\n"
+        "/budget_limits — Показать лимиты бюджета\n"
+        "/budget_report — Показать отчёт по бюджету\n"
+        "/transaction_delete <id> — удалить операцию\n"
+        "/quick_expense — быстро добавить расход <сумма> Формат:=> <категория> => <комментарий>\n"
         "/calendar_sync — создать события Google Calendar из регулярных платежей\n\n"
         "Примеры:\n"
         "/expense 1500 Продукты Магнит\n"
@@ -237,11 +244,7 @@ async def cmd_help(message: Message) -> None:
         "/classify Покупка Магнит 1200"
         "/uploads — показать последние загруженные PDF\n"
         "/learn LUKOIL => Автомобиль / бензин\n"
-        "/budget_set — Установить лимиты бюджета\n"
-        "/budget_limits — Показать лимиты бюджета\n"
-        "/budget_report — Показать отчёт по бюджету\n"
-        "/transaction_delete <id> — удалить операцию\n"
-        "/quick_expense — быстро добавить расход <сумма> Формат:=> <категория> => <комментарий>\n"
+        
     )
 
 
@@ -407,6 +410,47 @@ async def cmd_transaction_delete(message: Message) -> None:
         return
 
     await message.answer(f"Операция #{transaction_id} удалена.")
+
+@router.message(Command("transaction_category"))
+async def cmd_transaction_category(message: Message) -> None:
+    raw_text = message.text or ""
+    payload = raw_text.replace("/transaction_category", "", 1).strip()
+
+    if "=>" not in payload:
+        await message.answer(
+            "Формат:\n"
+            "/transaction_category <id> => <категория>\n\n"
+            "Пример:\n"
+            "/transaction_category 177 => Доходы / зарплата"
+        )
+        return
+
+    raw_id, category = [part.strip() for part in payload.split("=>", 1)]
+
+    try:
+        transaction_id = int(raw_id)
+    except ValueError:
+        await message.answer("id операции должен быть числом.")
+        return
+
+    if not category:
+        await message.answer("Категория не должна быть пустой.")
+        return
+
+    try:
+        updated = update_transaction_category(transaction_id, category)
+    except ValueError as error:
+        await message.answer(f"Не удалось изменить категорию.\n\nОшибка: {error}")
+        return
+
+    if not updated:
+        await message.answer(f"Операция #{transaction_id} не найдена.")
+        return
+
+    await message.answer(
+        f"Категория операции #{transaction_id} изменена.\n\n"
+        f"Новая категория: {category}"
+    )
 
 @router.message(Command("report"))
 async def cmd_report(message: Message) -> None:
