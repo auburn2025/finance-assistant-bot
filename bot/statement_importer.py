@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from bot.bank_statement_parser import parse_statement_text
+from bot.bank_statement_parser import detect_statement_type, parse_statement_text
 from bot.database import add_transaction
 from bot.file_storage import UPLOADS_DIR
 from bot.pdf_parser import extract_text_from_pdf, get_latest_pdf
@@ -32,6 +32,7 @@ def import_latest_pdf_expenses() -> dict[str, object]:
         }
 
     text = extract_text_from_pdf(pdf_path)
+    statement_type = detect_statement_type(text)
     operations = parse_statement_text(text)
     expense_operations = [operation for operation in operations if operation.is_expense]
 
@@ -43,24 +44,26 @@ def import_latest_pdf_expenses() -> dict[str, object]:
             "expense",
             operation.amount,
             operation.category,
-            f"{operation.operation_date} | {operation.description}",
+            f"{operation.operation_date} | {statement_type} | {operation.description}",
         )
         imported_count += 1
         total_amount += operation.amount
 
     marker_path.write_text(
         f"file={pdf_path.name}\n"
+        f"statement_type={statement_type}\n"
         f"imported_count={imported_count}\n"
         f"total_amount={total_amount:.2f}\n",
         encoding="utf-8",
-    )
+)
 
     return {
         "file_name": pdf_path.name,
+        "statement_type": statement_type,
         "already_imported": False,
         "imported_count": imported_count,
         "total_amount": total_amount,
-    }
+}
 
 def list_import_markers() -> list[dict[str, str]]:
     IMPORTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -83,6 +86,7 @@ def list_import_markers() -> list[dict[str, str]]:
             {
                 "marker_name": path.name,
                 "file": data.get("file", path.name.removesuffix(".imported")),
+                "statement_type": data.get("statement_type", "unknown"),
                 "imported_count": data.get("imported_count", "0"),
                 "total_amount": data.get("total_amount", "0"),
             }

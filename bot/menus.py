@@ -272,6 +272,7 @@ async def cb_statement_import(callback: CallbackQuery) -> None:
     else:
         text = (
             "PDF импортирован.\n\n"
+            f"Тип выписки: {result.get('statement_type', 'unknown')}\n"
             f"Файл: {result['file_name']}\n"
             f"Добавлено расходов: {result['imported_count']}\n"
             f"Сумма: {format_money(float(result['total_amount']))}"
@@ -289,8 +290,13 @@ async def cb_statement_imports(callback: CallbackQuery) -> None:
         lines = []
         for item in imports[:10]:
             total = float(item["total_amount"])
-            lines.append(f"{item['file']}\n   Операций: {item['imported_count']}; Сумма: {format_money(total)}")
+            lines.append(
+                f"{item['file']}\n"
+                f"   Тип: {item.get('statement_type', 'unknown')}\n"
+                f"   Операций: {item['imported_count']}; Сумма: {format_money(total)}"
+            )
         text = "Импортированные PDF:\n\n" + "\n".join(lines)
+
     await callback.message.edit_text(text[:3900], reply_markup=statements_keyboard())
     await callback.answer()
 
