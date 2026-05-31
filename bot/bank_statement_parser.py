@@ -13,47 +13,42 @@ OZON_DATETIME_RE = re.compile(r"^(\d{2}\.\d{2}\.\d{4})(?:\s+\d{2}:\d{2}:\d{2})?$
 TIME_RE = re.compile(r"^в\s+\d{2}:\d{2}$")
 OZON_TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2}$")
 CARD_RE = re.compile(r"^\*\d{4}$")
-TBANK_CARD_RE = re.compile(r"^\d{4}$")
-TBANK_ROW_RE = re.compile(
-    r"^(?P<date>\d{2}\.\d{2}\.\d{4})\s+"
-    r"(?P<description>.+?)\s+"
-    r"(?P<card>(?:\d{4}|—|-))\s+"
-    r"(?P<times>(?:\d{2}:\d{2}\s*){1,2})$"
-)
-TBANK_AMOUNT_IN_DESCRIPTION_RE = re.compile(
-    r"(?P<description>.+?)\s+"
-    r"(?P<amount>[+\-–]?\s?\d[\d\s\u00a0]*[,.]\d{2})\s?₽?$"
-)
-TBANK_NEGATIVE_DESCRIPTION_PREFIXES = (
-    "Оплата ",
-    "Плата ",
-    "Погашение ",
-    "Списание ",
-    "Перевод ",
-)
-TBANK_POSITIVE_DESCRIPTION_PREFIXES = (
-    "Пополнение",
-    "Возврат",
-    "Зачисление",
-)
+TBANK_CARD_RE = re.compile(r"^(?:\d{4}|—|-)$")
+TBANK_TIME_RE = re.compile(r"^\d{2}:\d{2}$")
 PAGE_NOISE_PREFIXES = (
     "Выписка по договору",
     "Исх. №",
     "Дата ",
     "АО «Яндекс Банк»",
     "ООО «ОЗОН Банк»",
+    "АКЦИОНЕРНОЕ ОБЩЕСТВО «ТБАНК»",
+    "РОССИЯ,",
+    "ТЕЛ.:",
     "TBANK.RU",
     "Справка о движении средств",
     "Адрес места жительства",
     "О продукте",
+    "Дата заключения договора",
     "Номер договора",
     "Номер лицевого счета",
     "Сумма доступного остатка",
     "Движение средств за период",
+    "Дата и время",
     "Дата списания",
-    "Сумма операции в валюте карты",
+    "Сумма в валюте",
+    "Сумма операции",
+    "в валюте карты",
     "Описание",
+    "Описание операции",
+    "Номер",
     "Номер карты",
+    "карты",
+    "Пополнения:",
+    "Расходы:",
+    "С уважением",
+    "Руководитель",
+    "АО «ТБанк»",
+    "БИК ",
     "сообщает, что",
     "между Вами",
     "№ К",
@@ -64,12 +59,10 @@ PAGE_NOISE_PREFIXES = (
     "В рамках Договора",
     "408178",
     "Номер счёта",
-    "Описание операции",
     "операции",
     "МСК",
     "обработки",
     "Карта",
-    "Сумма в валюте",
     "Договора",
     "Входящий остаток",
     "Исходящий остаток",
@@ -84,11 +77,19 @@ TRANSFER_MARKERS = (
     "Исходящий остаток",
     "Пополнение. Система быстрых платежей",
     "Пополнение Система быстрых платежей",
+    "Внесение наличных через банкомат",
+    "Внутрибанковский перевод",
     "Перевод ",
     "через СБП",
 )
 REFUND_MARKERS = ("Возврат оплаты", "Возврат")
 OZON_PAYMENT_MARKER = "Оплата товаров/услуг на Платформе Ozon"
+TBANK_MISC_PATTERNS = (
+    "_QR",
+    "P_QR",
+    "IP ",
+    "ИП ",
+)
 
 
 @dataclass(frozen=True)
@@ -249,50 +250,67 @@ def parse_ozon_statement_text(text: str) -> list[ParsedOperation]:
     return operations
 
 
-def normalize_tbank_amount(description: str, raw_amount: str) -> float:
-    amount = abs(parse_rub_amount(raw_amount))
-    lowered = description.lower()
-
-    if raw_amount.strip().startswith(("-", "–")):
-        return -amount
-    if raw_amount.strip().startswith("+"):
-        return amount
-    if any(lowered.startswith(prefix.lower()) for prefix in TBANK_POSITIVE_DESCRIPTION_PREFIXES):
-        return amount
-    if any(lowered.startswith(prefix.lower()) for prefix in TBANK_NEGATIVE_DESCRIPTION_PREFIXES):
-        return -amount
-    return -amount
-
-
-def clean_tbank_description(description: str) -> str:
+def clean_tbank_description(lines: list[str]) -> str:
+    description = clean_description(lines)
     description = re.sub(r"\s+", " ", description).strip()
-    for prefix in PAGE_NOISE_PREFIXES:
-        if description.startswith(prefix):
-            description = description.removeprefix(prefix).strip()
     return description
+
+
+def classify_tbank_description(description: str) -> str:
+    if any(pattern.lower() in description.lower() for pattern in TBANK_MISC_PATTERNS):
+        return "Прочее"
+    return classify_text(description)
 
 
 def parse_tbank_statement_text(text: str) -> list[ParsedOperation]:
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     operations: list[ParsedOperation] = []
+    index = 0
 
-    for line in lines:
-        row_match = TBANK_ROW_RE.match(line)
-        if not row_match:
+    while index < len(lines):
+        if not DATE_RE.match(lines[index]):
+            index += 1
             continue
 
-        operation_date = row_match.group("date")
-        description_with_amount = clean_tbank_description(row_match.group("description"))
-        amount_match = TBANK_AMOUNT_IN_DESCRIPTION_RE.match(description_with_amount)
-        if not amount_match:
+        operation_date = lines[index]
+        if index + 5 >= len(lines):
+            index += 1
             continue
 
-        description = clean_tbank_description(amount_match.group("description"))
-        raw_amount = amount_match.group("amount")
+        operation_time = lines[index + 1]
+        settlement_date = lines[index + 2]
+        settlement_time = lines[index + 3]
+        operation_amount_raw = lines[index + 4]
+        card_amount_raw = lines[index + 5]
+
+        if not (
+            TBANK_TIME_RE.match(operation_time)
+            and DATE_RE.match(settlement_date)
+            and TBANK_TIME_RE.match(settlement_time)
+            and AMOUNT_RE.fullmatch(operation_amount_raw)
+            and AMOUNT_RE.fullmatch(card_amount_raw)
+        ):
+            index += 1
+            continue
+
+        description_lines: list[str] = []
+        index += 6
+        while index < len(lines):
+            line = lines[index]
+            if DATE_RE.match(line):
+                break
+            if TBANK_CARD_RE.match(line):
+                index += 1
+                break
+            if not is_noise_line(line):
+                description_lines.append(line)
+            index += 1
+
+        description = clean_tbank_description(description_lines)
         if not description:
             continue
 
-        amount = normalize_tbank_amount(description, raw_amount)
+        amount = parse_rub_amount(card_amount_raw)
         excluded = False
         reason = None
         if is_transfer(description):
@@ -303,14 +321,14 @@ def parse_tbank_statement_text(text: str) -> list[ParsedOperation]:
             reason = "refund"
 
         is_expense = amount < 0 and not excluded
-        category = classify_text(description) if is_expense else "Прочее"
+        category = classify_tbank_description(description) if is_expense else "Прочее"
 
         operations.append(
             ParsedOperation(
                 description=description,
-                operation_date=operation_date,
+                operation_date=settlement_date,
                 amount=abs(amount),
-                raw_amount=raw_amount,
+                raw_amount=card_amount_raw,
                 category=category,
                 is_expense=is_expense,
                 is_excluded=excluded or amount > 0,
@@ -325,7 +343,7 @@ def detect_statement_type(text: str) -> str:
     lowered = text.lower()
     if "ооо «озон банк»" in lowered or "платформе ozon" in lowered:
         return "ozon"
-    if "tbank.ru" in lowered or "справка о движении средств" in lowered or "номер лицевого счета" in lowered:
+    if "tbank.ru" in lowered or "ао «тбанк»" in lowered or "справка о движении средств" in lowered:
         return "tbank"
     return "yandex"
 
