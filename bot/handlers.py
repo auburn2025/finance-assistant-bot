@@ -1142,3 +1142,14 @@ async def log_message(message: Message) -> None:
     text = message.text or ""
 
     logging.info("Incoming message: user_id=%s chat_id=%s text=%r", user_id, chat_id, text)
+
+
+@router.message(Command("whoami"))
+async def cmd_whoami(message: Message) -> None:
+    user_id = message.from_user.id if message.from_user else None
+    chat_id = message.chat.id
+
+    await message.answer(
+        f"user_id: {user_id}\n"
+        f"chat_id: {chat_id}"
+    )
