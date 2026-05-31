@@ -48,4 +48,4 @@ def migrate_to_schema_8() -> None:
 
 
 # совместимость со старым импортом
-migrate_to_schema_6 = migrate_to_schema_7
+migrate_to_schema_7 = migrate_to_schema_8
