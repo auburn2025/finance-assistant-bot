@@ -34,9 +34,9 @@ async def main() -> None:
         bot,
         settings.notify_chat_id,
         reminder_times=[
-            (9, 30),
-            (13, 30),
-            (19, 15),
+            (8, 30),
+            (12, 30),
+            (18, 15),
         ],
     )
 )
