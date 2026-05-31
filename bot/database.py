@@ -884,13 +884,24 @@ def list_upcoming_regular_payments(days_ahead: int = 7) -> list[dict]:
     for row in rows:
         payment_day = int(row["day_of_month"])
 
+        last_paid_raw = row["last_paid_at"]
+
+        if last_paid_raw:
+            try:
+                last_paid_date = datetime.fromisoformat(last_paid_raw).date()
+            except ValueError:
+                last_paid_date = None
+        else:
+            last_paid_date = None
+
         year = today.year
         month = today.month
 
         try:
-            due_date = today.replace(day=payment_day)
+            due_date = today.replace(day=payment_day)            
         except ValueError:
             continue
+    
 
         if due_date < today:
             if month == 12:
@@ -903,6 +914,10 @@ def list_upcoming_regular_payments(days_ahead: int = 7) -> list[dict]:
                 due_date = due_date.replace(year=year, month=month, day=payment_day)
             except ValueError:
                 continue
+            
+        if last_paid_date is not None:
+                if last_paid_date.year == due_date.year and last_paid_date.month == due_date.month:
+                    continue
 
         days_left = (due_date - today).days
 
