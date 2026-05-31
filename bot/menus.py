@@ -5,7 +5,6 @@ from datetime import datetime
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
-
 from bot.bank_statement_parser import build_statement_preview, parse_statement_text
 from bot.calendar_service import sync_regular_payments_to_calendar
 from bot.database import (
@@ -126,7 +125,7 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="💰 Бюджет", callback_data="menu:budget")],
             [InlineKeyboardButton(text="🔁 Регулярные", callback_data="menu:regular")],
             [InlineKeyboardButton(text="⚙️ Настройки", callback_data="menu:settings")],
-            [InlineKeyboardButton(text="🛠 Админ", callback_data="menu:admin")],
+            [InlineKeyboardButton(text="🛠 Админ", callback_data="menu:admin")],        
         ]
     )
 
@@ -233,6 +232,12 @@ def build_month_report_text(year: int, month: int) -> str:
         f"{item['category']}: {format_money(float(item['total']))}"
         for item in report["expenses_by_category"]
     ]
+    income_category_lines = [
+        f"{item['category']}: {format_money(float(item['total']))}"
+        for item in report.get("income_by_category", [])
+    ]
+    if not income_category_lines:
+        income_category_lines.append("Доходов за месяц пока нет.")
     if not category_lines:
         category_lines.append("Расходов за месяц пока нет.")
 
@@ -248,7 +253,9 @@ def build_month_report_text(year: int, month: int) -> str:
         f"Доходы: {format_money(float(report['income_total']))}\n"
         f"Расходы: {format_money(float(report['expense_total']))}\n"
         f"Баланс: {format_money(float(report['balance']))}\n\n"
-        "Расходы по категориям:\n"
+        "Доходы по категориям:\n"
+        + "\n".join(income_category_lines)
+        + "\n\nРасходы по категориям:\n"
         + "\n".join(category_lines)
         + "\n\nИсточники:\n"
         + "\n".join(source_lines)

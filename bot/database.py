@@ -611,6 +611,19 @@ def get_month_report(year: int, month: int) -> dict[str, object]:
             (f"%.{period_prefix}",),
         ).fetchall()
 
+        income_by_category = connection.execute(
+            """
+            SELECT c.name AS category, COALESCE(SUM(t.amount), 0) AS total
+            FROM transactions t
+            JOIN categories c ON c.id = t.category_id
+            WHERE t.type = 'income'
+              AND t.operation_date LIKE ?
+            GROUP BY c.name
+            ORDER BY total DESC
+            """,
+            (f"%.{period_prefix}",),
+        ).fetchall()
+
         by_source = connection.execute(
             """
             SELECT
@@ -642,7 +655,9 @@ def get_month_report(year: int, month: int) -> dict[str, object]:
         "expense_total": expense_total,
         "balance": income_total - expense_total,
         "expenses_by_category": [dict(row) for row in by_category],
+        "income_by_category": [dict(row) for row in income_by_category],
         "expenses_by_source": [dict(row) for row in by_source],
+        
     }
 def set_budget_limit(category_name: str, monthly_limit: float) -> bool:
     with get_connection() as connection:

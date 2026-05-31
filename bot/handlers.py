@@ -900,6 +900,12 @@ async def cmd_month_report(message: Message) -> None:
         f"{item['category']}: {format_money(float(item['total']))}"
         for item in report["expenses_by_category"]
     ]
+    income_category_lines = [
+        f"{item['category']}: {format_money(float(item['total']))}"
+        for item in report.get("income_by_category", [])
+    ]
+    if not income_category_lines:
+        income_category_lines.append("Доходов за месяц пока нет.")
     if not category_lines:
         category_lines.append("Расходов за месяц пока нет.")
 
@@ -915,7 +921,9 @@ async def cmd_month_report(message: Message) -> None:
         f"Доходы: {format_money(float(report['income_total']))}\n"
         f"Расходы: {format_money(float(report['expense_total']))}\n"
         f"Баланс: {format_money(float(report['balance']))}\n\n"
-        "Расходы по категориям:\n"
+        "Доходы по категориям:\n"
+        + "\n".join(income_category_lines)
+        + "\n\nРасходы по категориям:\n"
         + "\n".join(category_lines)
         + "\n\nИсточники:\n"
         + "\n".join(source_lines)
