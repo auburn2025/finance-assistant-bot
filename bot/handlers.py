@@ -211,6 +211,10 @@ async def cmd_expense(message: Message) -> None:
         f"Комментарий: {comment or '-'}"
     )
 
+    warning = build_limit_warning_text(category)
+    if warning:
+        await message.answer(warning)
+
 
 @router.message(Command("income"))
 async def cmd_income(message: Message) -> None:
