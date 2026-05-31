@@ -48,8 +48,7 @@ def build_upcoming_reminder_text(days_ahead: int = 7) -> str | None:
 async def regular_payment_reminder_loop(
     bot: Bot,
     notify_chat_id: int | None,
-    reminder_times: list[tuple[int, int]] | None = None,
-    days_ahead: int = 7,
+    reminder_times: list[tuple[int, int, int]] | None = None,
 ) -> None:
     if notify_chat_id is None:
         logging.info("Regular reminder disabled: NOTIFY_CHAT_ID is not set")
@@ -57,16 +56,16 @@ async def regular_payment_reminder_loop(
 
     if reminder_times is None:
         reminder_times = [
-            (8, 30),
-            (12, 30),
-            (18, 15),
+            (8, 30, 7),
+            (12, 30, 1),
+            (18, 15, 0),
         ]
 
     while True:
         now = datetime.now()
 
         candidates = []
-        for hour, minute in reminder_times:
+        for hour, minute, days_ahead in reminder_times:
             run_at = now.replace(
                 hour=hour,
                 minute=minute,
@@ -77,12 +76,23 @@ async def regular_payment_reminder_loop(
             if run_at <= now:
                 run_at += timedelta(days=1)
 
-            candidates.append(run_at)
+            candidates.append(
+                {
+                    "run_at": run_at,
+                    "days_ahead": days_ahead,
+                }
+            )
 
-        next_run = min(candidates)
+        next_item = min(candidates, key=lambda item: item["run_at"])
+        next_run = next_item["run_at"]
+        days_ahead = int(next_item["days_ahead"])
         sleep_seconds = (next_run - now).total_seconds()
 
-        logging.info("Next regular reminder run at %s", next_run)
+        logging.info(
+            "Next regular reminder run at %s; days_ahead=%s",
+            next_run,
+            days_ahead,
+        )
 
         await asyncio.sleep(sleep_seconds)
 
@@ -90,8 +100,14 @@ async def regular_payment_reminder_loop(
             text = build_upcoming_reminder_text(days_ahead)
             if text:
                 await bot.send_message(notify_chat_id, text)
-                logging.info("Regular payment reminder sent")
+                logging.info(
+                    "Regular payment reminder sent; days_ahead=%s",
+                    days_ahead,
+                )
             else:
-                logging.info("Regular payment reminder skipped: no upcoming payments")
+                logging.info(
+                    "Regular payment reminder skipped: no upcoming payments; days_ahead=%s",
+                    days_ahead,
+                )
         except Exception:
             logging.exception("Failed to send regular payment reminder")
