@@ -12,9 +12,20 @@ from bot.database import add_transaction, check_budget_limits, list_categories
 
 router = Router()
 
+CATEGORY_GROUPS: dict[str, list[str]] = {
+    "🛒 Покупки": ["Продукты", "Маркетплейсы", "Бытовая химия", "Ozon", "Алкоголь"],
+    "🚗 Авто": ["Автомобиль / бензин", "Автомобиль / страховка", "Штрафы"],
+    "🏠 Дом": ["Коммунальные услуги: свет, вода, мусор", "Газ отдельно", "Дом / стройматериалы", "Интернет"],
+    "💊 Здоровье": ["Аптеки / медицина", "Отец / уход"],
+    "📱 Связь и сервисы": ["Мобильная связь", "Цифровые сервисы"],
+    "🔁 Обязательные": ["Кредит", "Животные"],
+    "📦 Прочее": ["Прочее"],
+}
+
 
 class ExpenseWizard(StatesGroup):
     waiting_for_amount = State()
+    waiting_for_group = State()
     waiting_for_category = State()
     waiting_for_comment = State()
 
@@ -33,8 +44,32 @@ def parse_amount(raw_value: str) -> float:
     return amount
 
 
-def build_category_keyboard() -> InlineKeyboardMarkup:
-    categories = list_categories()
+def get_group_categories(group_name: str) -> list[str]:
+    active_categories = set(list_categories())
+    configured = CATEGORY_GROUPS.get(group_name, [])
+    return [category for category in configured if category in active_categories]
+
+
+def build_group_keyboard() -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+
+    for index, group_name in enumerate(CATEGORY_GROUPS.keys()):
+        if get_group_categories(group_name):
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=group_name,
+                        callback_data=f"expense_group:{index}",
+                    )
+                ]
+            )
+
+    rows.append([InlineKeyboardButton(text="❌ Отмена", callback_data="expense_cancel")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def build_category_keyboard(group_name: str) -> InlineKeyboardMarkup:
+    categories = get_group_categories(group_name)
     rows: list[list[InlineKeyboardButton]] = []
 
     for index, category in enumerate(categories):
@@ -47,6 +82,7 @@ def build_category_keyboard() -> InlineKeyboardMarkup:
             ]
         )
 
+    rows.append([InlineKeyboardButton(text="⬅️ Группы", callback_data="expense_back_to_groups")])
     rows.append([InlineKeyboardButton(text="❌ Отмена", callback_data="expense_cancel")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -114,21 +150,60 @@ async def expense_wizard_amount(message: Message, state: FSMContext) -> None:
         return
 
     await state.update_data(amount=amount)
-    await state.set_state(ExpenseWizard.waiting_for_category)
+    await state.set_state(ExpenseWizard.waiting_for_group)
     await message.answer(
         f"Сумма: {format_money(amount)}\n\n"
-        "Выбери категорию:",
-        reply_markup=build_category_keyboard(),
+        "Выбери группу:",
+        reply_markup=build_group_keyboard(),
     )
+
+
+@router.callback_query(ExpenseWizard.waiting_for_group, F.data.startswith("expense_group:"))
+async def expense_wizard_group(callback: CallbackQuery, state: FSMContext) -> None:
+    raw_index = callback.data.split(":", 1)[1]
+    group_names = list(CATEGORY_GROUPS.keys())
+
+    try:
+        group_index = int(raw_index)
+        group_name = group_names[group_index]
+    except (ValueError, IndexError):
+        await callback.answer("Группа не найдена", show_alert=True)
+        return
+
+    categories = get_group_categories(group_name)
+    if not categories:
+        await callback.answer("В группе нет активных категорий", show_alert=True)
+        return
+
+    await state.update_data(group_name=group_name)
+    await state.set_state(ExpenseWizard.waiting_for_category)
+    await callback.message.edit_text(
+        f"Группа: {group_name}\n\n"
+        "Выбери категорию:",
+        reply_markup=build_category_keyboard(group_name),
+    )
+    await callback.answer()
+
+
+@router.callback_query(ExpenseWizard.waiting_for_category, F.data == "expense_back_to_groups")
+async def expense_wizard_back_to_groups(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(ExpenseWizard.waiting_for_group)
+    await callback.message.edit_text(
+        "Выбери группу:",
+        reply_markup=build_group_keyboard(),
+    )
+    await callback.answer()
 
 
 @router.callback_query(ExpenseWizard.waiting_for_category, F.data.startswith("expense_category:"))
 async def expense_wizard_category(callback: CallbackQuery, state: FSMContext) -> None:
+    data = await state.get_data()
+    group_name = str(data.get("group_name", ""))
     raw_index = callback.data.split(":", 1)[1]
 
     try:
         category_index = int(raw_index)
-        categories = list_categories()
+        categories = get_group_categories(group_name)
         category = categories[category_index]
     except (ValueError, IndexError):
         await callback.answer("Категория не найдена", show_alert=True)
@@ -143,8 +218,8 @@ async def expense_wizard_category(callback: CallbackQuery, state: FSMContext) ->
     await callback.answer()
 
 
-@router.callback_query(ExpenseWizard.waiting_for_category, F.data == "expense_cancel")
-async def expense_wizard_cancel_from_category(callback: CallbackQuery, state: FSMContext) -> None:
+@router.callback_query(F.data == "expense_cancel")
+async def expense_wizard_cancel(callback: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     await callback.message.edit_text("Добавление расхода отменено.")
     await callback.answer()
