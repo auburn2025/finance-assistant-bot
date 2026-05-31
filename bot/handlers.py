@@ -95,6 +95,43 @@ def build_limit_warning_text(category: str) -> str | None:
         f"{delta_text}"
     )
 
+def build_budget_import_warning_text() -> str | None:
+    now = datetime.now()
+    items = check_budget_limits(now.year, now.month)
+
+    risky_items = [
+        item for item in items
+        if item["status"] in ("yellow", "red")
+    ]
+
+    if not risky_items:
+        return None
+
+    lines = []
+
+    for item in risky_items:
+        icon = "🔴" if item["status"] == "red" else "🟡"
+
+        actual = float(item["actual"])
+        limit = float(item["limit"])
+        percent = float(item["percent"])
+        delta = actual - limit
+
+        if delta > 0:
+            delta_text = f"Перерасход: {format_money(delta)}"
+        else:
+            delta_text = f"Осталось: {format_money(abs(delta))}"
+
+        lines.append(
+            f"{icon} {item['category']}\n"
+            f"{percent}% — {format_money(actual)} из {format_money(limit)}\n"
+            f"{delta_text}"
+        )
+
+    return (
+        "⚠️ После импорта есть категории у лимита или выше:\n\n"
+        + "\n\n".join(lines)
+    )
 
 def parse_transaction_command(text: str) -> tuple[float, str, str | None]:
     parts = text.split(maxsplit=3)
@@ -664,7 +701,11 @@ async def cmd_pdf_import(message: Message) -> None:
         f"Файл: {result['file_name']}\n"
         f"Добавлено расходов: {result['imported_count']}\n"
         f"Сумма: {total:,.2f} ₽".replace(",", " ")
+        warning = build_budget_import_warning_text()
+        if warning:
+            await message.answer(warning)
     )
+        
 
 @router.message(Command("pdf_imports"))
 async def cmd_pdf_imports(message: Message) -> None:

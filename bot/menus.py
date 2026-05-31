@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -14,6 +16,7 @@ from bot.database import (
     list_recent_transactions,
     export_classification_rules_to_csv,
     list_regular_payments,
+    check_budget_limits,
 )
 from bot.file_storage import list_uploaded_files
 from bot.pdf_parser import extract_text_from_pdf, get_latest_pdf
@@ -29,6 +32,44 @@ router = Router()
 def format_money(value: float) -> str:
     return f"{value:,.2f}".replace(",", " ").replace(".", ",") + " ₽"
 
+
+def build_budget_import_warning_text() -> str | None:
+    now = datetime.now()
+    items = check_budget_limits(now.year, now.month)
+
+    risky_items = [
+        item for item in items
+        if item["status"] in ("yellow", "red")
+    ]
+
+    if not risky_items:
+        return None
+
+    lines = []
+
+    for item in risky_items:
+        icon = "🔴" if item["status"] == "red" else "🟡"
+
+        actual = float(item["actual"])
+        limit = float(item["limit"])
+        percent = float(item["percent"])
+        delta = actual - limit
+
+        if delta > 0:
+            delta_text = f"Перерасход: {format_money(delta)}"
+        else:
+            delta_text = f"Осталось: {format_money(abs(delta))}"
+
+        lines.append(
+            f"{icon} {item['category']}\n"
+            f"{percent}% — {format_money(actual)} из {format_money(limit)}\n"
+            f"{delta_text}"
+        )
+
+    return (
+        "⚠️ После импорта есть категории у лимита или выше:\n\n"
+        + "\n\n".join(lines)
+    )
 
 def main_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
