@@ -94,9 +94,9 @@ def operations_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="➖ Добавить расход", callback_data="op:expense_wizard")],
+            [InlineKeyboardButton(text="➕ Добавить доход", callback_data="op:income_wizard")],
             [InlineKeyboardButton(text="🧾 Последние операции", callback_data="op:transactions")],
-            [InlineKeyboardButton(text="🗑 Удалить операцию", callback_data="op:delete_help")],
-            [InlineKeyboardButton(text="➕ Как добавить доход", callback_data="op:income_help")],
+            [InlineKeyboardButton(text="🗑 Удалить операцию", callback_data="op:delete_help")],            
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
         ]
     )

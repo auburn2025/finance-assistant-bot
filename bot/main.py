@@ -7,6 +7,7 @@ from aiogram.types import BotCommand
 from bot.config import load_settings
 from bot.database import init_db
 from bot.expense_wizard import router as expense_wizard_router
+from bot.income_wizard import router as income_wizard_router
 from bot.handlers import router
 from bot.menus import router as menu_router
 from bot.schema_migrations import migrate_to_schema_7
@@ -27,7 +28,9 @@ async def main() -> None:
 
     dispatcher.include_router(menu_router)
     dispatcher.include_router(expense_wizard_router)
+    dispatcher.include_router(income_wizard_router)
     dispatcher.include_router(router)
+
 
     logging.info("Finance Assistant Bot started")
 
@@ -40,6 +43,7 @@ async def main() -> None:
             BotCommand(command="budget_limits", description="Лимиты бюджета"),
             BotCommand(command="check_limits", description="Контроль лимитов бюджета"),
             BotCommand(command="expense_wizard", description="Добавить расход кнопками"),
+            BotCommand(command="income_wizard", description="Добавить доход кнопками"),
             BotCommand(command="help", description="Помощь"),
         ]
     )
