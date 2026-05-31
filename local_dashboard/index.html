@@ -15,6 +15,8 @@
       --good: #57d68d;
       --bad: #ff6b6b;
       --warn: #ffd166;
+      --blue: #6ea8fe;
+      --cyan: #8bd3ff;
     }
 
     * { box-sizing: border-box; }
@@ -26,172 +28,47 @@
       color: var(--text);
     }
 
-    .page {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 20px;
-    }
-
-    h1, h2, h3 { margin: 0; }
-
-    .header {
-      display: flex;
-      gap: 16px;
-      align-items: flex-start;
-      justify-content: space-between;
-      margin-bottom: 16px;
-    }
-
-    .title {
-      font-size: 28px;
-      font-weight: 800;
-    }
-
-    .subtitle {
-      color: var(--muted);
-      margin-top: 6px;
-      font-size: 14px;
-    }
-
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      padding: 16px;
-      margin-bottom: 16px;
-    }
-
-    .upload {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      align-items: center;
-    }
-
-    input[type="file"], select, input[type="text"] {
-      background: var(--panel2);
-      color: var(--text);
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 10px 12px;
-    }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
-    }
-
-    .metric {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      padding: 16px;
-    }
-
-    .metric-label {
-      color: var(--muted);
-      font-size: 13px;
-      margin-bottom: 8px;
-    }
-
-    .metric-value {
-      font-size: 24px;
-      font-weight: 800;
-    }
-
+    .page { max-width: 1440px; margin: 0 auto; padding: 20px; }
+    .header { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
+    .title { font-size: 28px; font-weight: 800; }
+    .subtitle { color: var(--muted); margin-top: 6px; font-size: 14px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+    .upload { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    input[type="file"], select, input[type="text"], input[type="number"] { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+    .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .metric { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+    .metric-label { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+    .metric-value { font-size: 24px; font-weight: 800; }
     .positive { color: var(--good); }
     .negative { color: var(--bad); }
     .warning { color: var(--warn); }
-
-    .two-col {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 14px;
-    }
-
-    th, td {
-      border-bottom: 1px solid var(--line);
-      padding: 9px 8px;
-      text-align: left;
-      vertical-align: top;
-    }
-
-    th {
-      color: var(--muted);
-      font-weight: 700;
-      background: var(--panel2);
-      position: sticky;
-      top: 0;
-      z-index: 1;
-    }
-
-    .table-wrap {
-      max-height: 520px;
-      overflow: auto;
-      border: 1px solid var(--line);
-      border-radius: 12px;
-    }
-
-    .bar-row {
-      display: grid;
-      grid-template-columns: minmax(140px, 1.2fr) minmax(120px, 0.8fr) 2fr;
-      gap: 10px;
-      align-items: center;
-      margin: 10px 0;
-    }
-
-    .bar-bg {
-      height: 12px;
-      background: var(--panel2);
-      border-radius: 999px;
-      overflow: hidden;
-      border: 1px solid var(--line);
-    }
-
-    .bar {
-      height: 100%;
-      background: linear-gradient(90deg, #6ea8fe, #8bd3ff);
-      width: 0%;
-    }
-
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+    .section-title { font-size: 18px; font-weight: 800; margin-bottom: 12px; }
     .muted { color: var(--muted); }
-
-    .section-title {
-      font-size: 18px;
-      font-weight: 800;
-      margin-bottom: 12px;
-    }
-
     .hidden { display: none; }
+    .pill { display: inline-block; padding: 3px 8px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { border-bottom: 1px solid var(--line); padding: 9px 8px; text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-weight: 700; background: var(--panel2); position: sticky; top: 0; z-index: 1; }
+    .table-wrap { max-height: 520px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+    .bar-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) minmax(120px, 0.8fr) 2fr; gap: 10px; align-items: center; margin: 10px 0; }
+    .bar-bg { height: 12px; background: var(--panel2); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+    .bar { height: 100%; background: linear-gradient(90deg, var(--blue), var(--cyan)); width: 0%; }
+    .chart { display: flex; align-items: end; gap: 10px; height: 260px; padding: 12px 6px 4px; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; background: rgba(255,255,255,0.02); }
+    .month-col { min-width: 70px; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+    .month-bars { display: flex; align-items: end; gap: 4px; height: 190px; }
+    .vbar { width: 18px; min-height: 2px; border-radius: 6px 6px 0 0; }
+    .income-bar { background: var(--good); }
+    .expense-bar { background: var(--bad); }
+    .month-label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .small { font-size: 12px; color: var(--muted); }
+    .budget-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) repeat(4, minmax(100px, 0.8fr)); gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); align-items: center; }
+    .budget-head { color: var(--muted); font-weight: 700; background: var(--panel2); border-radius: 10px; padding: 8px 0; }
+    .limit-editor { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 
-    .pill {
-      display: inline-block;
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: var(--panel2);
-      border: 1px solid var(--line);
-      color: var(--muted);
-      font-size: 12px;
-    }
-
-    @media (max-width: 900px) {
-      .grid { grid-template-columns: 1fr 1fr; }
-      .two-col { grid-template-columns: 1fr; }
-      .header { display: block; }
-    }
-
-    @media (max-width: 560px) {
-      .grid { grid-template-columns: 1fr; }
-      .page { padding: 12px; }
-      .bar-row { grid-template-columns: 1fr; }
-    }
+    @media (max-width: 1000px) { .grid { grid-template-columns: 1fr 1fr; } .two-col, .three-col { grid-template-columns: 1fr; } .header { display: block; } }
+    @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } .page { padding: 12px; } .bar-row, .budget-row { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -207,281 +84,122 @@
     <div class="card">
       <div class="upload">
         <input id="csvFile" type="file" accept=".csv,text/csv" />
-        <select id="typeFilter">
-          <option value="all">Все операции</option>
-          <option value="expense">Только расходы</option>
-          <option value="income">Только доходы</option>
-        </select>
-        <select id="sourceFilter">
-          <option value="all">Все источники</option>
-        </select>
+        <select id="typeFilter"><option value="all">Все операции</option><option value="expense">Только расходы</option><option value="income">Только доходы</option></select>
+        <select id="sourceFilter"><option value="all">Все источники</option></select>
+        <select id="monthFilter"><option value="all">Все месяцы</option></select>
         <input id="searchInput" type="text" placeholder="Поиск по категории/комментарию" />
       </div>
     </div>
 
     <div id="dashboard" class="hidden">
       <div class="grid">
-        <div class="metric">
-          <div class="metric-label">Доходы</div>
-          <div class="metric-value positive" id="incomeTotal">0 ₽</div>
-        </div>
-        <div class="metric">
-          <div class="metric-label">Расходы</div>
-          <div class="metric-value negative" id="expenseTotal">0 ₽</div>
-        </div>
-        <div class="metric">
-          <div class="metric-label">Баланс</div>
-          <div class="metric-value" id="balanceTotal">0 ₽</div>
-        </div>
-        <div class="metric">
-          <div class="metric-label">Операций</div>
-          <div class="metric-value" id="operationsCount">0</div>
-        </div>
+        <div class="metric"><div class="metric-label">Доходы</div><div class="metric-value positive" id="incomeTotal">0 ₽</div></div>
+        <div class="metric"><div class="metric-label">Расходы</div><div class="metric-value negative" id="expenseTotal">0 ₽</div></div>
+        <div class="metric"><div class="metric-label">Баланс</div><div class="metric-value" id="balanceTotal">0 ₽</div></div>
+        <div class="metric"><div class="metric-label">Операций</div><div class="metric-value" id="operationsCount">0</div></div>
       </div>
 
+      <div class="card"><div class="section-title">Динамика по месяцам</div><div class="small">Зелёный — доходы, красный — расходы</div><div id="monthlyChart" class="chart"></div></div>
+
       <div class="two-col">
-        <div class="card">
-          <div class="section-title">Расходы по категориям</div>
-          <div id="categoryBars"></div>
+        <div class="card"><div class="section-title">Расходы по категориям</div><div id="categoryBars"></div></div>
+        <div class="card"><div class="section-title">Расходы по источникам</div><div id="sourceBars"></div></div>
+      </div>
+
+      <div class="three-col">
+        <div class="card"><div class="section-title">ТОП категорий</div><div id="topCategoryBars"></div></div>
+        <div class="card"><div class="section-title">ТОП получателей / комментариев</div><div id="topRecipientBars"></div></div>
+        <div class="card"><div class="section-title">Вредные привычки</div><div id="harmfulBars"></div></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">План / факт по лимитам</div>
+        <div class="small">Лимиты хранятся локально в браузере. Заполни их один раз, затем загружай новые CSV.</div>
+        <div class="limit-editor">
+          <select id="limitCategorySelect"></select>
+          <input id="limitAmountInput" type="number" min="0" step="100" placeholder="Лимит" />
+          <button id="saveLimitButton">Сохранить лимит</button>
+          <button id="clearLimitsButton">Очистить лимиты</button>
         </div>
-        <div class="card">
-          <div class="section-title">Расходы по источникам</div>
-          <div id="sourceBars"></div>
-        </div>
+        <div id="budgetPlanFact"></div>
       </div>
 
       <div class="card">
         <div class="section-title">Операции</div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Дата</th>
-                <th>Тип</th>
-                <th>Сумма</th>
-                <th>Категория</th>
-                <th>Источник</th>
-                <th>Комментарий</th>
-              </tr>
-            </thead>
-            <tbody id="transactionsTable"></tbody>
-          </table>
-        </div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Тип</th><th>Сумма</th><th>Категория</th><th>Источник</th><th>Комментарий</th></tr></thead><tbody id="transactionsTable"></tbody></table></div>
       </div>
     </div>
   </div>
 
   <script>
     let allRows = [];
-
+    let budgetLimits = loadBudgetLimits();
     const fileInput = document.getElementById('csvFile');
     const typeFilter = document.getElementById('typeFilter');
     const sourceFilter = document.getElementById('sourceFilter');
+    const monthFilter = document.getElementById('monthFilter');
     const searchInput = document.getElementById('searchInput');
+    const limitCategorySelect = document.getElementById('limitCategorySelect');
+    const limitAmountInput = document.getElementById('limitAmountInput');
+    const saveLimitButton = document.getElementById('saveLimitButton');
+    const clearLimitsButton = document.getElementById('clearLimitsButton');
 
     fileInput.addEventListener('change', handleFile);
     typeFilter.addEventListener('change', render);
     sourceFilter.addEventListener('change', render);
+    monthFilter.addEventListener('change', render);
     searchInput.addEventListener('input', render);
+    saveLimitButton.addEventListener('click', saveLimit);
+    clearLimitsButton.addEventListener('click', () => { if (confirm('Очистить все локальные лимиты?')) { budgetLimits = {}; saveBudgetLimits(); render(); } });
+    limitCategorySelect.addEventListener('change', () => { limitAmountInput.value = budgetLimits[limitCategorySelect.value] || ''; });
 
-    function formatMoney(value) {
-      const number = Number(value || 0);
-      return number.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽';
-    }
-
-    function parseAmount(value) {
-      if (value === undefined || value === null) return 0;
-      return Number(String(value).replace(',', '.').replace(/\s/g, '')) || 0;
-    }
-
+    function formatMoney(value) { return Number(value || 0).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽'; }
+    function parseAmount(value) { return Number(String(value ?? '').replace(',', '.').replace(/\s/g, '')) || 0; }
     function parseCsv(text, delimiter = ';') {
-      const rows = [];
-      let row = [];
-      let cell = '';
-      let inQuotes = false;
-
+      const rows = []; let row = []; let cell = ''; let inQuotes = false;
       for (let i = 0; i < text.length; i++) {
-        const char = text[i];
-        const next = text[i + 1];
-
-        if (char === '"' && inQuotes && next === '"') {
-          cell += '"';
-          i++;
-          continue;
-        }
-
-        if (char === '"') {
-          inQuotes = !inQuotes;
-          continue;
-        }
-
-        if (char === delimiter && !inQuotes) {
-          row.push(cell);
-          cell = '';
-          continue;
-        }
-
-        if ((char === '\n' || char === '\r') && !inQuotes) {
-          if (char === '\r' && next === '\n') i++;
-          row.push(cell);
-          if (row.some(v => v !== '')) rows.push(row);
-          row = [];
-          cell = '';
-          continue;
-        }
-
+        const char = text[i]; const next = text[i + 1];
+        if (char === '"' && inQuotes && next === '"') { cell += '"'; i++; continue; }
+        if (char === '"') { inQuotes = !inQuotes; continue; }
+        if (char === delimiter && !inQuotes) { row.push(cell); cell = ''; continue; }
+        if ((char === '\n' || char === '\r') && !inQuotes) { if (char === '\r' && next === '\n') i++; row.push(cell); if (row.some(v => v !== '')) rows.push(row); row = []; cell = ''; continue; }
         cell += char;
       }
-
-      row.push(cell);
-      if (row.some(v => v !== '')) rows.push(row);
-
+      row.push(cell); if (row.some(v => v !== '')) rows.push(row);
       if (rows.length === 0) return [];
-
       const headers = rows[0].map(h => h.replace(/^\uFEFF/, '').trim());
-      return rows.slice(1).map(values => {
-        const obj = {};
-        headers.forEach((header, index) => {
-          obj[header] = values[index] ?? '';
-        });
-        return obj;
-      });
+      return rows.slice(1).map(values => { const obj = {}; headers.forEach((header, index) => { obj[header] = values[index] ?? ''; }); return obj; });
     }
-
     async function handleFile(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-
+      const file = event.target.files[0]; if (!file) return;
       const text = await file.text();
-      allRows = parseCsv(text).map(row => ({
-        id: row.id,
-        type: row.type,
-        operation_date: row.operation_date,
-        amount: parseAmount(row.amount),
-        category: row.category || 'Без категории',
-        comment: row.comment || '',
-        source: row.source || 'manual',
-        statement_type: row.statement_type || '',
-        statement_file: row.statement_file || '',
-        created_at: row.created_at || '',
-      }));
-
+      allRows = parseCsv(text).map(row => ({ id: row.id, type: row.type, operation_date: row.operation_date, month: getMonthKey(row.operation_date), amount: parseAmount(row.amount), category: row.category || 'Без категории', comment: row.comment || '', source: row.source || 'manual', statement_type: row.statement_type || '', statement_file: row.statement_file || '', created_at: row.created_at || '' }));
       document.getElementById('fileInfo').textContent = `${file.name} · ${allRows.length} строк`;
       document.getElementById('dashboard').classList.remove('hidden');
-      rebuildSourceFilter();
-      render();
+      rebuildFilters(); render();
     }
-
-    function rebuildSourceFilter() {
-      const current = sourceFilter.value;
-      const sources = Array.from(new Set(allRows.map(r => r.source || 'manual'))).sort();
-      sourceFilter.innerHTML = '<option value="all">Все источники</option>';
-      sources.forEach(source => {
-        const option = document.createElement('option');
-        option.value = source;
-        option.textContent = source;
-        sourceFilter.appendChild(option);
-      });
-      if (sources.includes(current)) sourceFilter.value = current;
+    function getMonthKey(dateText) { const m = String(dateText || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/); return m ? `${m[3]}-${m[2]}` : 'Без даты'; }
+    function monthLabel(key) { if (key === 'Без даты') return key; const [y, m] = key.split('-'); return `${m}.${y}`; }
+    function rebuildFilters() {
+      rebuildSelect(sourceFilter, 'Все источники', Array.from(new Set(allRows.map(r => r.source || 'manual'))).sort());
+      rebuildSelect(monthFilter, 'Все месяцы', Array.from(new Set(allRows.map(r => r.month || 'Без даты'))).sort());
+      rebuildLimitCategories();
     }
-
-    function getFilteredRows() {
-      const type = typeFilter.value;
-      const source = sourceFilter.value;
-      const search = searchInput.value.trim().toLowerCase();
-
-      return allRows.filter(row => {
-        if (type !== 'all' && row.type !== type) return false;
-        if (source !== 'all' && row.source !== source) return false;
-        if (search) {
-          const haystack = `${row.category} ${row.comment} ${row.source} ${row.statement_file}`.toLowerCase();
-          if (!haystack.includes(search)) return false;
-        }
-        return true;
-      });
-    }
-
-    function groupSum(rows, key) {
-      const map = new Map();
-      rows.forEach(row => {
-        const name = row[key] || 'Без значения';
-        map.set(name, (map.get(name) || 0) + row.amount);
-      });
-      return Array.from(map.entries())
-        .map(([name, total]) => ({ name, total }))
-        .sort((a, b) => b.total - a.total);
-    }
-
-    function renderBars(containerId, items) {
-      const container = document.getElementById(containerId);
-      container.innerHTML = '';
-      if (items.length === 0) {
-        container.innerHTML = '<div class="muted">Нет данных</div>';
-        return;
-      }
-
-      const max = Math.max(...items.map(item => item.total), 1);
-      items.forEach(item => {
-        const row = document.createElement('div');
-        row.className = 'bar-row';
-        const percent = Math.max(2, (item.total / max) * 100);
-        row.innerHTML = `
-          <div>${escapeHtml(item.name)}</div>
-          <div class="negative">${formatMoney(item.total)}</div>
-          <div class="bar-bg"><div class="bar" style="width:${percent}%"></div></div>
-        `;
-        container.appendChild(row);
-      });
-    }
-
-    function renderTable(rows) {
-      const tbody = document.getElementById('transactionsTable');
-      tbody.innerHTML = '';
-
-      rows.forEach(row => {
-        const tr = document.createElement('tr');
-        const amountClass = row.type === 'income' ? 'positive' : 'negative';
-        tr.innerHTML = `
-          <td>${escapeHtml(row.id)}</td>
-          <td>${escapeHtml(row.operation_date)}</td>
-          <td>${escapeHtml(row.type)}</td>
-          <td class="${amountClass}">${formatMoney(row.amount)}</td>
-          <td>${escapeHtml(row.category)}</td>
-          <td>${escapeHtml(row.source)}</td>
-          <td>${escapeHtml(row.comment)}</td>
-        `;
-        tbody.appendChild(tr);
-      });
-    }
-
-    function render() {
-      const rows = getFilteredRows();
-      const income = rows.filter(r => r.type === 'income').reduce((sum, row) => sum + row.amount, 0);
-      const expenseRows = rows.filter(r => r.type === 'expense');
-      const expense = expenseRows.reduce((sum, row) => sum + row.amount, 0);
-      const balance = income - expense;
-
-      document.getElementById('incomeTotal').textContent = formatMoney(income);
-      document.getElementById('expenseTotal').textContent = formatMoney(expense);
-      const balanceElement = document.getElementById('balanceTotal');
-      balanceElement.textContent = formatMoney(balance);
-      balanceElement.className = 'metric-value ' + (balance >= 0 ? 'positive' : 'negative');
-      document.getElementById('operationsCount').textContent = rows.length.toLocaleString('ru-RU');
-
-      renderBars('categoryBars', groupSum(expenseRows, 'category'));
-      renderBars('sourceBars', groupSum(expenseRows, 'source'));
-      renderTable(rows);
-    }
-
-    function escapeHtml(value) {
-      return String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-    }
+    function rebuildSelect(select, allText, values) { const current = select.value; select.innerHTML = `<option value="all">${allText}</option>`; values.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v === 'Без даты' ? v : (select === monthFilter ? monthLabel(v) : v); select.appendChild(o); }); if (values.includes(current)) select.value = current; }
+    function rebuildLimitCategories() { const cats = Array.from(new Set(allRows.filter(r => r.type === 'expense').map(r => r.category))).sort(); limitCategorySelect.innerHTML = ''; cats.forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; limitCategorySelect.appendChild(o); }); limitAmountInput.value = budgetLimits[limitCategorySelect.value] || ''; }
+    function getFilteredRows() { const type = typeFilter.value; const source = sourceFilter.value; const month = monthFilter.value; const search = searchInput.value.trim().toLowerCase(); return allRows.filter(row => { if (type !== 'all' && row.type !== type) return false; if (source !== 'all' && row.source !== source) return false; if (month !== 'all' && row.month !== month) return false; if (search) { const haystack = `${row.category} ${row.comment} ${row.source} ${row.statement_file}`.toLowerCase(); if (!haystack.includes(search)) return false; } return true; }); }
+    function groupSum(rows, key) { const map = new Map(); rows.forEach(row => { const name = row[key] || 'Без значения'; map.set(name, (map.get(name) || 0) + row.amount); }); return Array.from(map.entries()).map(([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total); }
+    function renderBars(containerId, items, limit = 20) { const container = document.getElementById(containerId); container.innerHTML = ''; const visible = items.slice(0, limit); if (visible.length === 0) { container.innerHTML = '<div class="muted">Нет данных</div>'; return; } const max = Math.max(...visible.map(item => item.total), 1); visible.forEach(item => { const row = document.createElement('div'); row.className = 'bar-row'; const percent = Math.max(2, (item.total / max) * 100); row.innerHTML = `<div>${escapeHtml(item.name)}</div><div class="negative">${formatMoney(item.total)}</div><div class="bar-bg"><div class="bar" style="width:${percent}%"></div></div>`; container.appendChild(row); }); }
+    function renderMonthlyChart(rows) { const c = document.getElementById('monthlyChart'); c.innerHTML = ''; const months = Array.from(new Set(allRows.map(r => r.month).filter(m => m && m !== 'Без даты'))).sort(); if (!months.length) { c.innerHTML = '<div class="muted">Нет данных</div>'; return; } const data = months.map(m => { const monthRows = allRows.filter(r => r.month === m); return { month: m, income: monthRows.filter(r => r.type === 'income').reduce((s, r) => s + r.amount, 0), expense: monthRows.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0) }; }); const max = Math.max(...data.flatMap(d => [d.income, d.expense]), 1); data.forEach(d => { const col = document.createElement('div'); col.className = 'month-col'; col.innerHTML = `<div class="month-bars"><div title="Доходы: ${formatMoney(d.income)}" class="vbar income-bar" style="height:${Math.max(2, d.income / max * 180)}px"></div><div title="Расходы: ${formatMoney(d.expense)}" class="vbar expense-bar" style="height:${Math.max(2, d.expense / max * 180)}px"></div></div><div class="month-label">${monthLabel(d.month)}</div>`; c.appendChild(col); }); }
+    function getRecipientName(comment) { let s = String(comment || '').replace(/^\d{2}\.\d{2}\.\d{4}\s*\|\s*/,'').replace(/^(yandex|ozon|unknown|manual)\s*\|\s*/i,'').trim(); s = s.replace(/^Оплата\s+(товаров и услуг|Сбер QR|СБП QR)\s*/i, '').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim(); return s || 'Без комментария'; }
+    function getHarmfulRows(rows) { return rows.filter(r => /вредные привычки|алкоголь|курение/i.test(r.category)); }
+    function saveLimit() { const cat = limitCategorySelect.value; const val = parseAmount(limitAmountInput.value); if (!cat) return; if (val <= 0) delete budgetLimits[cat]; else budgetLimits[cat] = val; saveBudgetLimits(); render(); }
+    function loadBudgetLimits() { try { return JSON.parse(localStorage.getItem('financeDashboardBudgetLimits') || '{}'); } catch { return {}; } }
+    function saveBudgetLimits() { localStorage.setItem('financeDashboardBudgetLimits', JSON.stringify(budgetLimits)); }
+    function renderBudgetPlanFact(expenseRows) { const c = document.getElementById('budgetPlanFact'); const cats = Object.keys(budgetLimits).sort(); if (!cats.length) { c.innerHTML = '<div class="muted">Лимиты не заданы.</div>'; return; } const actuals = groupSum(expenseRows, 'category').reduce((acc, x) => { acc[x.name] = x.total; return acc; }, {}); let html = '<div class="budget-row budget-head"><div>Категория</div><div>Лимит</div><div>Факт</div><div>%</div><div>Остаток/перерасход</div></div>'; cats.forEach(cat => { const limit = Number(budgetLimits[cat] || 0); const actual = Number(actuals[cat] || 0); const percent = limit > 0 ? actual / limit * 100 : 0; const delta = limit - actual; const cls = percent >= 100 ? 'negative' : percent >= 80 ? 'warning' : 'positive'; html += `<div class="budget-row"><div>${escapeHtml(cat)}</div><div>${formatMoney(limit)}</div><div>${formatMoney(actual)}</div><div class="${cls}">${percent.toFixed(1)}%</div><div class="${delta >= 0 ? 'positive' : 'negative'}">${delta >= 0 ? 'Остаток ' : 'Перерасход '}${formatMoney(Math.abs(delta))}</div></div>`; }); c.innerHTML = html; }
+    function renderTable(rows) { const tbody = document.getElementById('transactionsTable'); tbody.innerHTML = ''; rows.forEach(row => { const tr = document.createElement('tr'); const amountClass = row.type === 'income' ? 'positive' : 'negative'; tr.innerHTML = `<td>${escapeHtml(row.id)}</td><td>${escapeHtml(row.operation_date)}</td><td>${escapeHtml(row.type)}</td><td class="${amountClass}">${formatMoney(row.amount)}</td><td>${escapeHtml(row.category)}</td><td>${escapeHtml(row.source)}</td><td>${escapeHtml(row.comment)}</td>`; tbody.appendChild(tr); }); }
+    function render() { const rows = getFilteredRows(); const income = rows.filter(r => r.type === 'income').reduce((sum, row) => sum + row.amount, 0); const expenseRows = rows.filter(r => r.type === 'expense'); const expense = expenseRows.reduce((sum, row) => sum + row.amount, 0); const balance = income - expense; document.getElementById('incomeTotal').textContent = formatMoney(income); document.getElementById('expenseTotal').textContent = formatMoney(expense); const balanceElement = document.getElementById('balanceTotal'); balanceElement.textContent = formatMoney(balance); balanceElement.className = 'metric-value ' + (balance >= 0 ? 'positive' : 'negative'); document.getElementById('operationsCount').textContent = rows.length.toLocaleString('ru-RU'); renderMonthlyChart(allRows); renderBars('categoryBars', groupSum(expenseRows, 'category')); renderBars('sourceBars', groupSum(expenseRows, 'source')); renderBars('topCategoryBars', groupSum(expenseRows, 'category'), 10); renderBars('topRecipientBars', groupSum(expenseRows.map(r => ({...r, recipient: getRecipientName(r.comment)})), 'recipient'), 20); renderBars('harmfulBars', groupSum(getHarmfulRows(expenseRows), 'category'), 10); renderBudgetPlanFact(expenseRows); renderTable(rows); }
+    function escapeHtml(value) { return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;'); }
   </script>
 </body>
 </html>
