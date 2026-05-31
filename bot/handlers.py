@@ -56,6 +56,45 @@ def format_money(value: float | None) -> str:
         return "без суммы"
     return f"{value:,.2f}".replace(",", " ").replace(".", ",") + " ₽"
 
+def build_limit_warning_text(category: str) -> str | None:
+    now = datetime.now()
+    items = check_budget_limits(now.year, now.month)
+
+    target = None
+    for item in items:
+        if str(item["category"]).lower() == category.lower():
+            target = item
+            break
+
+    if target is None:
+        return None
+
+    status = target.get("status")
+    percent = float(target["percent"])
+
+    if status not in ("yellow", "red") and percent < 80:
+        return None
+
+    icon = "🔴" if percent >= 100 else "🟡"
+
+    actual = float(target["actual"])
+    limit = float(target["limit"])
+    delta = actual - limit
+
+    if delta > 0:
+        delta_text = f"Перерасход: {format_money(delta)}"
+    else:
+        delta_text = f"Осталось: {format_money(abs(delta))}"
+
+    return (
+        f"{icon} Контроль лимита\n\n"
+        f"Категория: {target['category']}\n"
+        f"Лимит: {format_money(limit)}\n"
+        f"Факт: {format_money(actual)}\n"
+        f"Использовано: {percent}%\n"
+        f"{delta_text}"
+    )
+
 
 def parse_transaction_command(text: str) -> tuple[float, str, str | None]:
     parts = text.split(maxsplit=3)
