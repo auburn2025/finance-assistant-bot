@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import csv
 import sqlite3
+import shutil
+
 from pathlib import Path
 from typing import Literal
 from datetime import datetime
@@ -835,3 +837,20 @@ def update_transaction_category(transaction_id: int, category_name: str) -> bool
         connection.commit()
 
     return cursor.rowcount > 0
+
+def create_database_backup() -> dict[str, object]:
+    init_db()
+
+    backup_dir = DB_PATH.parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup_path = backup_dir / f"finance_assistant_{timestamp}.db"
+
+    shutil.copy2(DB_PATH, backup_path)
+
+    return {
+        "path": str(backup_path),
+        "file_name": backup_path.name,
+        "size_bytes": backup_path.stat().st_size,
+    }

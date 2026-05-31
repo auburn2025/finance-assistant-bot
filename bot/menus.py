@@ -18,7 +18,8 @@ from bot.database import (
     list_recent_transactions,
     export_classification_rules_to_csv,
     list_regular_payments,
-    check_budget_limits,    
+    check_budget_limits,   
+    create_database_backup,
 )
 
 from bot.file_storage import list_uploaded_files
@@ -219,6 +220,7 @@ def admin_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="🗄 База", callback_data="admin:db")],
+            [InlineKeyboardButton(text="💾 Backup", callback_data="admin:backup")],
             [InlineKeyboardButton(text="🏓 Ping", callback_data="admin:ping")],
             [InlineKeyboardButton(text="📅 Calendar sync", callback_data="admin:calendar_sync")],
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
@@ -754,6 +756,27 @@ async def cb_admin_db(callback: CallbackQuery) -> None:
         f"Rules: {status['rules_count']}\n"
         f"Path: {status['path']}"
     )
+    await callback.message.edit_text(text, reply_markup=admin_keyboard())
+    await callback.answer()
+
+@router.callback_query(F.data == "admin:backup")
+async def cb_admin_backup(callback: CallbackQuery) -> None:
+    try:
+        result = create_database_backup()
+        size_kb = int(result["size_bytes"]) / 1024
+        text = (
+            "База данных сохранена в backup.\n\n"
+            f"Файл: {result['file_name']}\n"
+            f"Путь: {result['path']}\n"
+            f"Размер: {size_kb:.1f} KB\n"
+            f"Дата: {result['created_at']}"
+            f"\n\nИспользуй этот файл для восстановления базы при необходимости."
+            f"\n\nВнимание: backup сохраняется в папке бота. Рекомендуется периодически копировать его в другое место для сохранности."
+            f"\n\nАвтоматические backup не создаются, поэтому важно не забывать делать их вручную при значительных изменениях в базе данных."
+            f"\n\nЕсли нужно восстановить базу из backup, замени текущий файл базы на этот backup-файл и перезапусти бота."            
+        )
+    except Exception as error:
+        text = f"Не удалось создать backup базы данных.\n\nОшибка: {error}"
     await callback.message.edit_text(text, reply_markup=admin_keyboard())
     await callback.answer()
 

@@ -39,6 +39,7 @@ from bot.database import (
     check_budget_limits,
     delete_transaction,
     update_transaction_category,
+    create_database_backup,
 )
 
 
@@ -216,6 +217,7 @@ async def cmd_help(message: Message) -> None:
         "/help — показать помощь\n"
         "/ping — проверить, что бот работает\n"
         "/db — проверить SQLite\n"
+        "/backup — создать резервную копию базы данных\n"
         "/categories — показать категории бюджета\n"
         "/category_add <название> — добавить категорию\n"
         "/expense <сумма> <категория> <комментарий> — добавить расход\n"
@@ -267,6 +269,24 @@ async def cmd_db(message: Message) -> None:
         f"Path: {status['path']}"
     )
 
+@router.message(Command("backup"))
+async def cmd_backup(message: Message) -> None:
+    try:
+        result = create_database_backup()
+    except Exception as error:
+        await message.answer(
+            f"Не удалось создать backup.\n\nОшибка: {error}"
+        )
+        return
+
+    size_kb = float(result["size_bytes"]) / 1024
+
+    await message.answer(
+        "Backup создан.\n\n"
+        f"Файл: {result['file_name']}\n"
+        f"Путь: {result['path']}\n"
+        f"Размер: {size_kb:.1f} KB"
+    )
 
 @router.message(Command("categories"))
 async def cmd_categories(message: Message) -> None:
