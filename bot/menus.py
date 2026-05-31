@@ -123,6 +123,7 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="💰 Операции", callback_data="menu:operations")],
             [InlineKeyboardButton(text="📄 Выписки", callback_data="menu:statements")],
             [InlineKeyboardButton(text="📊 Отчёты", callback_data="menu:reports")],
+            [InlineKeyboardButton(text="💰 Бюджет", callback_data="menu:budget")],
             [InlineKeyboardButton(text="🔁 Регулярные", callback_data="menu:regular")],
             [InlineKeyboardButton(text="⚙️ Настройки", callback_data="menu:settings")],
             [InlineKeyboardButton(text="🛠 Админ", callback_data="menu:admin")],
@@ -173,14 +174,20 @@ def reports_keyboard() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="📊 Общий отчёт", callback_data="report:summary")],
             [InlineKeyboardButton(text="📅 Текущий месяц", callback_data="report:month_current")],
             [InlineKeyboardButton(text="📅 Прошлый месяц", callback_data="report:month_previous")],
-            [InlineKeyboardButton(text="💰 План / факт", callback_data="report:budget")],
-            [InlineKeyboardButton(text="⚠️ Контроль лимитов", callback_data="report:limits_check")],
-            [InlineKeyboardButton(text="📋 Лимиты бюджета", callback_data="report:limits")],
             [InlineKeyboardButton(text="🧾 Последние операции", callback_data="report:transactions")],
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
         ]
     )
 
+def budget_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="💰 План / факт", callback_data="budget:report")],
+            [InlineKeyboardButton(text="⚠️ Контроль лимитов", callback_data="budget:limits_check")],
+            [InlineKeyboardButton(text="📋 Лимиты бюджета", callback_data="budget:limits")],
+            [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
+        ]
+    )
 
 def regular_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
@@ -512,6 +519,10 @@ async def cb_reports(callback: CallbackQuery) -> None:
     await callback.message.edit_text("📊 Отчёты", reply_markup=reports_keyboard())
     await callback.answer()
 
+@router.callback_query(F.data == "menu:budget")
+async def cb_budget(callback: CallbackQuery) -> None:
+    await callback.message.edit_text("💰 Бюджет", reply_markup=budget_keyboard())
+    await callback.answer()
 
 @router.callback_query(F.data == "report:summary")
 async def cb_report_summary(callback: CallbackQuery) -> None:
@@ -580,6 +591,28 @@ async def cb_report_transactions(callback: CallbackQuery) -> None:
     await callback.message.edit_text(text[:3900], reply_markup=reports_keyboard())
     await callback.answer()
 
+
+@router.callback_query(F.data == "budget:report")
+async def cb_budget_report(callback: CallbackQuery) -> None:
+    now = datetime.now()
+    text = build_budget_report_text(now.year, now.month)
+    await callback.message.edit_text(text[:3900], reply_markup=budget_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "budget:limits")
+async def cb_budget_limits(callback: CallbackQuery) -> None:
+    text = build_budget_limits_text()
+    await callback.message.edit_text(text[:3900], reply_markup=budget_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "budget:limits_check")
+async def cb_budget_limits_check(callback: CallbackQuery) -> None:
+    now = datetime.now()
+    text = build_check_limits_text(now.year, now.month)
+    await callback.message.edit_text(text[:3900], reply_markup=budget_keyboard())
+    await callback.answer()
 
 @router.callback_query(F.data == "menu:regular")
 async def cb_regular(callback: CallbackQuery) -> None:
