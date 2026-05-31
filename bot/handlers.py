@@ -1,10 +1,11 @@
 from datetime import datetime
+from pathlib import Path
 
 import logging
 
 from aiogram import Router
 from aiogram.filters import Command
-from aiogram.types import Message
+from aiogram.types import FSInputFile, Message
 from bot.file_storage import list_uploaded_files, save_pdf_document
 from bot.pdf_parser import get_latest_pdf_text
 from bot.bank_statement_parser import build_statement_preview, parse_statement_text
@@ -16,7 +17,7 @@ from bot.statement_importer import (
 )
 
 
-
+from bot.export_service import export_transactions_csv
 from bot.calendar_service import sync_regular_payments_to_calendar
 from bot.database import (
     add_category,
@@ -221,6 +222,8 @@ async def cmd_help(message: Message) -> None:
         "/ping — проверить, что бот работает\n"
         "/db — проверить SQLite\n"
         "/backup — создать резервную копию базы данных\n"
+        "/export_transactions — экспортировать все операции в CSV\n"
+        "/export_month MM.YYYY — экспортировать операции за месяц в CSV\n"
         "/categories — показать категории бюджета\n"
         "/category_add <название> — добавить категорию\n"
         "/expense <сумма> <категория> <комментарий> — добавить расход\n"
@@ -494,6 +497,66 @@ async def cmd_report(message: Message) -> None:
         "Расходы по категориям:\n" + "\n".join(category_lines)
     )
 
+@router.message(Command("export_transactions"))
+async def cmd_export_transactions(message: Message) -> None:
+    result = export_transactions_csv()
+    path = Path(result["path"])
+
+    try:
+        await message.answer_document(
+            FSInputFile(
+                path,
+                filename=result["file_name"],
+            ),
+            caption=f"Экспорт операций: {result['rows_count']} строк.",
+        )
+    finally:
+        path.unlink(missing_ok=True)
+
+@router.message(Command("export_month"))
+async def cmd_export_month(message: Message) -> None:
+    parts = (message.text or "").split(maxsplit=1)
+
+    if len(parts) < 2:
+        await message.answer(
+            "Укажи месяц.\n\n"
+            "Пример:\n"
+            "/export_month 05.2026"
+        )
+        return
+
+    raw_period = parts[1].strip()
+
+    try:
+        raw_month, raw_year = raw_period.split(".", 1)
+        month = int(raw_month)
+        year = int(raw_year)
+
+        if month < 1 or month > 12:
+            raise ValueError
+    except ValueError:
+        await message.answer(
+            "Некорректный период.\n\n"
+            "Формат:\n"
+            "/export_month MM.YYYY\n\n"
+            "Пример:\n"
+            "/export_month 05.2026"
+        )
+        return
+
+    result = export_transactions_csv(year=year, month=month)
+    path = Path(result["path"])
+
+    try:
+        await message.answer_document(
+            FSInputFile(
+                path,
+                filename=result["file_name"],
+            ),
+            caption=f"Экспорт операций за {month:02d}.{year}: {result['rows_count']} строк.",
+        )
+    finally:
+        path.unlink(missing_ok=True)
 
 @router.message(Command("regular"))
 async def cmd_regular(message: Message) -> None:
