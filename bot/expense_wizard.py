@@ -37,12 +37,12 @@ def build_category_keyboard() -> InlineKeyboardMarkup:
     categories = list_categories()
     rows: list[list[InlineKeyboardButton]] = []
 
-    for category in categories:
+    for index, category in enumerate(categories):
         rows.append(
             [
                 InlineKeyboardButton(
                     text=category,
-                    callback_data=f"expense_category:{category}",
+                    callback_data=f"expense_category:{index}",
                 )
             ]
         )
@@ -124,7 +124,16 @@ async def expense_wizard_amount(message: Message, state: FSMContext) -> None:
 
 @router.callback_query(ExpenseWizard.waiting_for_category, F.data.startswith("expense_category:"))
 async def expense_wizard_category(callback: CallbackQuery, state: FSMContext) -> None:
-    category = callback.data.split(":", 1)[1]
+    raw_index = callback.data.split(":", 1)[1]
+
+    try:
+        category_index = int(raw_index)
+        categories = list_categories()
+        category = categories[category_index]
+    except (ValueError, IndexError):
+        await callback.answer("Категория не найдена", show_alert=True)
+        return
+
     await state.update_data(category=category)
     await state.set_state(ExpenseWizard.waiting_for_comment)
     await callback.message.edit_text(
