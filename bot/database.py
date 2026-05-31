@@ -885,7 +885,6 @@ def list_upcoming_regular_payments(days_ahead: int = 7) -> list[dict]:
         payment_day = int(row["day_of_month"])
 
         last_paid_raw = row["last_paid_at"]
-
         if last_paid_raw:
             try:
                 last_paid_date = datetime.fromisoformat(last_paid_raw).date()
@@ -898,26 +897,46 @@ def list_upcoming_regular_payments(days_ahead: int = 7) -> list[dict]:
         month = today.month
 
         try:
-            due_date = today.replace(day=payment_day)            
+            due_date = today.replace(day=payment_day)
         except ValueError:
             continue
-    
 
         if due_date < today:
             if month == 12:
-                year += 1
-                month = 1
+                next_year = year + 1
+                next_month = 1
             else:
-                month += 1
+                next_year = year
+                next_month = month + 1
 
             try:
-                due_date = due_date.replace(year=year, month=month, day=payment_day)
+                due_date = due_date.replace(
+                    year=next_year,
+                    month=next_month,
+                    day=payment_day,
+                )
             except ValueError:
                 continue
-            
-        if last_paid_date is not None:
-                if last_paid_date.year == due_date.year and last_paid_date.month == due_date.month:
-                    continue
+
+        if due_date.month == 1:
+            previous_year = due_date.year - 1
+            previous_month = 12
+        else:
+            previous_year = due_date.year
+            previous_month = due_date.month - 1
+
+        try:
+            previous_due_date = due_date.replace(
+                year=previous_year,
+                month=previous_month,
+                day=payment_day,
+            )
+        except ValueError:
+            previous_due_date = None
+
+        if last_paid_date is not None and previous_due_date is not None:
+            if previous_due_date <= last_paid_date <= due_date:
+                continue
 
         days_left = (due_date - today).days
 
