@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from bot.database import get_connection, init_db
 
-SCHEMA_VERSION = "7"
+SCHEMA_VERSION = "8"
 
 
-def migrate_to_schema_7() -> None:
+def migrate_to_schema_8() -> None:
     init_db()
 
     with get_connection() as connection:
@@ -20,16 +20,18 @@ def migrate_to_schema_7() -> None:
 
         connection.execute(
             """
-            CREATE TABLE IF NOT EXISTS statement_imports (
+            CREATE TABLE IF NOT EXISTS budget_limits (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                file_name TEXT NOT NULL UNIQUE,
-                statement_type TEXT NOT NULL DEFAULT 'unknown',
-                imported_count INTEGER NOT NULL DEFAULT 0,
-                total_amount REAL NOT NULL DEFAULT 0,
-                imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                category_id INTEGER NOT NULL,
+                monthly_limit REAL NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(category_id),
+                FOREIGN KEY(category_id) REFERENCES categories(id)
             )
             """
-        )
+)
 
         connection.execute(
             """

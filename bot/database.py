@@ -4,6 +4,7 @@ import csv
 import sqlite3
 from pathlib import Path
 from typing import Literal
+from datetime import datetime
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
@@ -615,3 +616,98 @@ def get_month_report(year: int, month: int) -> dict[str, object]:
         "expenses_by_category": [dict(row) for row in by_category],
         "expenses_by_source": [dict(row) for row in by_source],
     }
+def set_budget_limit(category_name: str, monthly_limit: float) -> bool:
+    with get_connection() as connection:
+        category = connection.execute(
+            """
+            SELECT id
+            FROM categories
+            WHERE lower(name)=lower(?)
+              AND is_active=1
+            """,
+            (category_name,),
+        ).fetchone()
+
+        if category is None:
+            return False
+
+        connection.execute(
+            """
+            INSERT INTO budget_limits (
+                category_id,
+                monthly_limit
+            )
+            VALUES (?, ?)
+            ON CONFLICT(category_id)
+            DO UPDATE SET
+                monthly_limit=excluded.monthly_limit,
+                updated_at=CURRENT_TIMESTAMP
+            """,
+            (
+                category["id"],
+                monthly_limit,
+            ),
+        )
+
+        connection.commit()
+
+    return True
+def get_budget_limits() -> list[dict]:
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT
+                c.name AS category,
+                b.monthly_limit
+            FROM budget_limits b
+            JOIN categories c
+                ON c.id = b.category_id
+            WHERE b.is_active=1
+            ORDER BY c.name
+            """
+        ).fetchall()
+
+    return [dict(row) for row in rows]
+def get_budget_report(year: int, month: int) -> list[dict]:
+    period_prefix = f"{month:02d}.{year}"
+
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT
+                c.name AS category,
+                b.monthly_limit,
+                COALESCE(SUM(t.amount),0) AS actual
+            FROM budget_limits b
+            JOIN categories c
+                ON c.id=b.category_id
+            LEFT JOIN transactions t
+                ON t.category_id=c.id
+               AND t.type='expense'
+               AND t.operation_date LIKE ?
+            WHERE b.is_active=1
+            GROUP BY c.id,b.monthly_limit
+            ORDER BY actual DESC
+            """,
+            (f"%.{period_prefix}",),
+        ).fetchall()
+
+    result = []
+
+    for row in rows:
+        actual = float(row["actual"])
+        limit = float(row["monthly_limit"])
+
+        result.append(
+            {
+                "category": row["category"],
+                "limit": limit,
+                "actual": actual,
+                "delta": actual - limit,
+                "percent": round((actual / limit) * 100, 1)
+                if limit > 0
+                else 0,
+            }
+        )
+
+    return result

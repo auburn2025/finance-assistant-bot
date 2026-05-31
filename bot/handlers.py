@@ -33,6 +33,9 @@ from bot.database import (
     list_regular_payments,
     mark_regular_paid,
     get_month_report,
+    set_budget_limit,
+    get_budget_limits,
+    get_budget_report,
 )
 
 
@@ -100,8 +103,9 @@ async def cmd_start(message: Message) -> None:
         "/calendar_sync — синхронизировать регулярные платежи с Google Calendar"
         "/uploads — последние загруженные PDF\n"
         "/learn <ключ> => <категория> — обучить классификацию\n"
-        
-        
+        "/budget_set — Установить лимиты бюджета\n"
+        "/budget_limits — Показать лимиты бюджета\n"
+        "/budget_report — Показать отчёт по бюджету\n"
     )
 
 
@@ -135,6 +139,9 @@ async def cmd_help(message: Message) -> None:
         "/classify Покупка Магнит 1200"
         "/uploads — показать последние загруженные PDF\n"
         "/learn LUKOIL => Автомобиль / бензин\n"
+        "/budget_set — Установить лимиты бюджета\n"
+        "/budget_limits — Показать лимиты бюджета\n"
+        "/budget_report — Показать отчёт по бюджету\n"
     )
 
 
@@ -705,6 +712,85 @@ async def cmd_month_report(message: Message) -> None:
         + "\n\nИсточники:\n"
         + "\n".join(source_lines)
     )
+@router.message(Command("budget_set"))
+async def cmd_budget_set(message: Message) -> None:
+    parts = (message.text or "").split()
+
+    if len(parts) < 3:
+        await message.answer(
+            "Пример:\n"
+            "/budget_set Продукты 15000"
+        )
+        return
+
+    try:
+        limit = float(parts[-1])
+    except ValueError:
+        await message.answer("Некорректный лимит.")
+        return
+
+    category = " ".join(parts[1:-1])
+
+    if not set_budget_limit(category, limit):
+        await message.answer("Категория не найдена.")
+        return
+
+    await message.answer(
+        f"Лимит установлен.\n\n"
+        f"{category}: {format_money(limit)}"
+    )
+@router.message(Command("budget_limits"))
+async def cmd_budget_limits(message: Message) -> None:
+        limits = get_budget_limits()
+
+        if not limits:
+            await message.answer("Лимиты пока не настроены.")
+            return
+
+        lines = [
+            f"{item['category']}: {format_money(item['monthly_limit'])}"
+            for item in limits
+        ]
+
+        await message.answer(
+            "Лимиты бюджета:\n\n" + "\n".join(lines)
+        )
+
+@router.message(Command("budget_report"))
+async def cmd_budget_report(message: Message) -> None:
+    now = datetime.now()
+
+    report = get_budget_report(
+        now.year,
+        now.month,
+    )
+
+    if not report:
+        await message.answer("Лимиты не настроены.")
+        return
+
+    total_limit = 0
+    total_actual = 0
+
+    lines = []
+
+    for item in report:
+        total_limit += item["limit"]
+        total_actual += item["actual"]
+
+        lines.append(
+            f"{item['category']}\n"
+            f"Лимит: {format_money(item['limit'])}\n"
+            f"Факт: {format_money(item['actual'])}\n"
+            f"Отклонение: {format_money(item['delta'])}\n"
+        )
+
+    await message.answer(
+        f"План: {format_money(total_limit)}\n"
+        f"Факт: {format_money(total_actual)}\n"
+        f"Отклонение: {format_money(total_actual-total_limit)}\n\n"
+        + "\n".join(lines)
+    )    
 
 @router.message()
 async def log_message(message: Message) -> None:
