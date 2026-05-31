@@ -5,6 +5,7 @@ import logging
 from datetime import datetime, timedelta
 
 from aiogram import Bot
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.database import list_upcoming_regular_payments
 
@@ -99,7 +100,12 @@ async def regular_payment_reminder_loop(
         try:
             text = build_upcoming_reminder_text(days_ahead)
             if text:
-                await bot.send_message(notify_chat_id, text)
+                keyboard = build_upcoming_reminder_keyboard(days_ahead)
+                await bot.send_message(
+                    notify_chat_id,
+                    text,
+                    reply_markup=keyboard,
+                )
                 logging.info(
                     "Regular payment reminder sent; days_ahead=%s",
                     days_ahead,
@@ -111,3 +117,23 @@ async def regular_payment_reminder_loop(
                 )
         except Exception:
             logging.exception("Failed to send regular payment reminder")
+
+def build_upcoming_reminder_keyboard(days_ahead: int = 7) -> InlineKeyboardMarkup | None:
+    payments = list_upcoming_regular_payments(days_ahead)
+
+    if not payments:
+        return None
+
+    rows = []
+
+    for item in payments:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"✅ Оплачено #{item['id']}",
+                    callback_data=f"regular_paid:{item['id']}",
+                )
+            ]
+        )
+
+    return InlineKeyboardMarkup(inline_keyboard=rows)

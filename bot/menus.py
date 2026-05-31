@@ -21,6 +21,7 @@ from bot.database import (
     list_upcoming_regular_payments,
     check_budget_limits,   
     create_database_backup,
+    mark_regular_paid,
 )
 
 from bot.file_storage import list_uploaded_files
@@ -716,6 +717,26 @@ async def cb_regular_calendar_sync(callback: CallbackQuery) -> None:
     await callback.message.edit_text(text[:3900], reply_markup=regular_keyboard())
     await callback.answer()
 
+@router.callback_query(F.data.startswith("regular_paid:"))
+async def cb_regular_paid_inline(callback: CallbackQuery) -> None:
+    raw_id = callback.data.split(":", 1)[1]
+
+    try:
+        payment_id = int(raw_id)
+    except ValueError:
+        await callback.answer("Некорректный id платежа", show_alert=True)
+        return
+
+    updated = mark_regular_paid(payment_id)
+
+    if not updated:
+        await callback.answer("Платёж не найден", show_alert=True)
+        return
+
+    await callback.message.answer(
+        f"Регулярный платёж #{payment_id} отмечен выполненным."
+    )
+    await callback.answer("Отмечено")
 
 @router.callback_query(F.data == "menu:settings")
 async def cb_settings(callback: CallbackQuery) -> None:
