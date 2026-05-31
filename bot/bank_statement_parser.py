@@ -259,9 +259,12 @@ def clean_tbank_description(lines: list[str]) -> str:
 
 
 def classify_tbank_description(description: str) -> str:
-    if any(pattern.lower() in description.lower() for pattern in TBANK_MISC_PATTERNS):
-        return "Прочее"
-    return classify_text(description)
+    category = classify_text(description)
+
+    if category != "Прочее":
+        return category
+
+    return "Прочее"
 
 
 def parse_tbank_statement_text(text: str) -> list[ParsedOperation]:
