@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from bot.bank_statement_parser import detect_statement_type, parse_statement_text
-from bot.database import add_transaction
+from bot.database import get_connection
 from bot.file_storage import UPLOADS_DIR
 from bot.pdf_parser import extract_text_from_pdf, get_latest_pdf
 
@@ -20,132 +20,159 @@ def import_latest_pdf_expenses() -> dict[str, object]:
     if pdf_path is None:
         raise FileNotFoundError("No uploaded PDF files found")
 
-    IMPORTS_DIR.mkdir(parents=True, exist_ok=True)
-
-    marker_path = get_import_marker_path(pdf_path)
-    if marker_path.exists():
-        return {
-            "file_name": pdf_path.name,
-            "already_imported": True,
-            "imported_count": 0,
-            "total_amount": 0.0,
-        }
-
     text = extract_text_from_pdf(pdf_path)
     statement_type = detect_statement_type(text)
     operations = parse_statement_text(text)
     expense_operations = [operation for operation in operations if operation.is_expense]
 
-    imported_count = 0
-    total_amount = 0.0
+    with get_connection() as connection:
+        existing = connection.execute(
+            "SELECT id FROM statement_imports WHERE file_name = ?",
+            (pdf_path.name,),
+        ).fetchone()
 
-    for operation in expense_operations:
-        add_transaction(
-            "expense",
-            operation.amount,
-            operation.category,
-            f"{operation.operation_date} | {statement_type} | {operation.description}",
+        if existing:
+            return {
+                "file_name": pdf_path.name,
+                "statement_type": statement_type,
+                "already_imported": True,
+                "imported_count": 0,
+                "total_amount": 0.0,
+            }
+
+        total_amount = sum(operation.amount for operation in expense_operations)
+
+        cursor = connection.execute(
+            """
+            INSERT INTO statement_imports (
+                file_name,
+                statement_type,
+                imported_count,
+                total_amount
+            )
+            VALUES (?, ?, ?, ?)
+            """,
+            (pdf_path.name, statement_type, len(expense_operations), total_amount),
         )
-        imported_count += 1
-        total_amount += operation.amount
+        import_id = int(cursor.lastrowid)
 
-    marker_path.write_text(
-        f"file={pdf_path.name}\n"
-        f"statement_type={statement_type}\n"
-        f"imported_count={imported_count}\n"
-        f"total_amount={total_amount:.2f}\n",
-        encoding="utf-8",
-)
+        for operation in expense_operations:
+            category_row = connection.execute(
+                """
+                SELECT id
+                FROM categories
+                WHERE lower(name) = lower(?) AND is_active = 1
+                """,
+                (operation.category,),
+            ).fetchone()
+
+            if category_row is None:
+                raise ValueError(f"Unknown category: {operation.category}")
+
+            connection.execute(
+                """
+                INSERT INTO transactions (
+                    type,
+                    amount,
+                    category_id,
+                    comment,
+                    import_id
+                )
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    "expense",
+                    operation.amount,
+                    int(category_row["id"]),
+                    f"{operation.operation_date} | {statement_type} | {operation.description}",
+                    import_id,
+                ),
+            )
+
+        connection.commit()
 
     return {
         "file_name": pdf_path.name,
         "statement_type": statement_type,
         "already_imported": False,
-        "imported_count": imported_count,
+        "imported_count": len(expense_operations),
         "total_amount": total_amount,
-}
+    }
+
 
 def list_import_markers() -> list[dict[str, str]]:
-    IMPORTS_DIR.mkdir(parents=True, exist_ok=True)
-
-    markers = sorted(
-        [path for path in IMPORTS_DIR.glob("*.imported") if path.is_file()],
-        key=lambda path: path.stat().st_mtime,
-        reverse=True,
-    )
-
-    result = []
-    for path in markers:
-        data = {}
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if "=" in line:
-                key, value = line.split("=", 1)
-                data[key.strip()] = value.strip()
-
-        result.append(
-            {
-                "marker_name": path.name,
-                "file": data.get("file", path.name.removesuffix(".imported")),
-                "statement_type": data.get("statement_type", "unknown"),
-                "imported_count": data.get("imported_count", "0"),
-                "total_amount": data.get("total_amount", "0"),
-            }
-        )
-
-    return result
-
-
-def rollback_latest_pdf_import() -> dict[str, object]:
-    markers = list_import_markers()
-    if not markers:
-        return {
-            "rolled_back": False,
-            "reason": "No imports found",
-            "deleted_count": 0,
-            "file_name": "",
-        }
-
-    latest = markers[0]
-    marker_path = IMPORTS_DIR / latest["marker_name"]
-    imported_count = int(latest["imported_count"])
-
-    if imported_count <= 0:
-        marker_path.unlink(missing_ok=True)
-        return {
-            "rolled_back": True,
-            "reason": "Empty import marker removed",
-            "deleted_count": 0,
-            "file_name": latest["file"],
-        }
-
-    from bot.database import get_connection
-
     with get_connection() as connection:
         rows = connection.execute(
             """
-            SELECT id
-            FROM transactions
+            SELECT
+                id,
+                file_name,
+                statement_type,
+                imported_count,
+                total_amount,
+                imported_at
+            FROM statement_imports
             ORDER BY id DESC
-            LIMIT ?
-            """,
-            (imported_count,),
+            LIMIT 20
+            """
         ).fetchall()
 
-        transaction_ids = [row["id"] for row in rows]
+    return [
+        {
+            "id": str(row["id"]),
+            "file": row["file_name"],
+            "statement_type": row["statement_type"],
+            "imported_count": str(row["imported_count"]),
+            "total_amount": str(row["total_amount"]),
+            "imported_at": row["imported_at"],
+        }
+        for row in rows
+    ]
 
-        if transaction_ids:
-            placeholders = ",".join("?" for _ in transaction_ids)
-            connection.execute(
-                f"DELETE FROM transactions WHERE id IN ({placeholders})",
-                transaction_ids,
-            )
-            connection.commit()
 
-    marker_path.unlink(missing_ok=True)
+def rollback_latest_pdf_import() -> dict[str, object]:
+    with get_connection() as connection:
+        latest = connection.execute(
+            """
+            SELECT
+                id,
+                file_name,
+                statement_type,
+                imported_count
+            FROM statement_imports
+            ORDER BY id DESC
+            LIMIT 1
+            """
+        ).fetchone()
+
+        if latest is None:
+            return {
+                "rolled_back": False,
+                "reason": "No imports found",
+                "deleted_count": 0,
+                "file_name": "",
+                "statement_type": "unknown",
+            }
+
+        import_id = int(latest["id"])
+
+        cursor = connection.execute(
+            "DELETE FROM transactions WHERE import_id = ?",
+            (import_id,),
+        )
+        deleted_count = cursor.rowcount
+
+        connection.execute(
+            "DELETE FROM statement_imports WHERE id = ?",
+            (import_id,),
+        )
+
+        connection.commit()
 
     return {
         "rolled_back": True,
         "reason": "",
-        "deleted_count": len(transaction_ids),
-        "file_name": latest["file"],
+        "deleted_count": deleted_count,
+        "file_name": latest["file_name"],
+        "statement_type": latest["statement_type"],
     }
