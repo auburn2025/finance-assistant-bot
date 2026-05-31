@@ -138,11 +138,8 @@ def init_db() -> None:
         )
         connection.execute(
             """
-            INSERT INTO app_meta (key, value)
-            VALUES ('schema_version', '5')
-            ON CONFLICT(key) DO UPDATE SET
-                value = excluded.value,
-                updated_at = CURRENT_TIMESTAMP
+            INSERT OR IGNORE INTO app_meta (key, value)
+            VALUES ('schema_version', '6')
             """
         )
         connection.executemany(
