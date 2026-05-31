@@ -76,16 +76,18 @@ def import_latest_pdf_expenses() -> dict[str, object]:
                     amount,
                     category_id,
                     comment,
-                    import_id
+                    import_id,
+                    operation_date
                 )
-                VALUES (?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (
                     "expense",
                     operation.amount,
                     int(category_row["id"]),
-                    f"{operation.operation_date} | {statement_type} | {operation.description}",
+                    f"{statement_type} | {operation.description}",
                     import_id,
+                    operation.operation_date,
                 ),
             )
 

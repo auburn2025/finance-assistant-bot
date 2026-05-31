@@ -7,7 +7,7 @@ from bot.config import load_settings
 from bot.database import init_db
 from bot.handlers import router
 from bot.menus import router as menu_router
-from bot.schema_migrations import migrate_to_schema_6
+from bot.schema_migrations import migrate_to_schema_7
 
 async def main() -> None:
     logging.basicConfig(
@@ -17,7 +17,7 @@ async def main() -> None:
 
     settings = load_settings()
 
-    migrate_to_schema_6()
+    migrate_to_schema_7()
 
     bot = Bot(token=settings.bot_token)
     dispatcher = Dispatcher()

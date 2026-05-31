@@ -139,7 +139,7 @@ def init_db() -> None:
         connection.execute(
             """
             INSERT OR IGNORE INTO app_meta (key, value)
-            VALUES ('schema_version', '6')
+            VALUES ('schema_version', '7')
             """
         )
         connection.executemany(
@@ -552,3 +552,66 @@ def classify_text(text: str) -> str:
             return row["category"]
 
     return "Прочее"
+
+def get_month_report(year: int, month: int) -> dict[str, object]:
+    init_db()
+
+    period_prefix = f"{month:02d}.{year}"
+
+    with get_connection() as connection:
+        totals = connection.execute(
+            """
+            SELECT type, COALESCE(SUM(amount), 0) AS total
+            FROM transactions
+            WHERE operation_date LIKE ?
+            GROUP BY type
+            """,
+            (f"%.{period_prefix}",),
+        ).fetchall()
+
+        by_category = connection.execute(
+            """
+            SELECT c.name AS category, COALESCE(SUM(t.amount), 0) AS total
+            FROM transactions t
+            JOIN categories c ON c.id = t.category_id
+            WHERE t.type = 'expense'
+              AND t.operation_date LIKE ?
+            GROUP BY c.name
+            ORDER BY total DESC
+            """,
+            (f"%.{period_prefix}",),
+        ).fetchall()
+
+        by_source = connection.execute(
+            """
+            SELECT
+                COALESCE(si.statement_type, 'manual') AS source,
+                COALESCE(SUM(t.amount), 0) AS total
+            FROM transactions t
+            LEFT JOIN statement_imports si ON si.id = t.import_id
+            WHERE t.type = 'expense'
+              AND t.operation_date LIKE ?
+            GROUP BY source
+            ORDER BY total DESC
+            """,
+            (f"%.{period_prefix}",),
+        ).fetchall()
+
+    income_total = 0.0
+    expense_total = 0.0
+
+    for row in totals:
+        if row["type"] == "income":
+            income_total = float(row["total"])
+        elif row["type"] == "expense":
+            expense_total = float(row["total"])
+
+    return {
+        "year": year,
+        "month": month,
+        "income_total": income_total,
+        "expense_total": expense_total,
+        "balance": income_total - expense_total,
+        "expenses_by_category": [dict(row) for row in by_category],
+        "expenses_by_source": [dict(row) for row in by_source],
+    }

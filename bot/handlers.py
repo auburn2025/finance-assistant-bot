@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import logging
 
 from aiogram import Router
@@ -30,6 +32,7 @@ from bot.database import (
     list_recent_transactions,
     list_regular_payments,
     mark_regular_paid,
+    get_month_report,
 )
 
 
@@ -649,6 +652,58 @@ async def cmd_pdf_rollback_last(message: Message) -> None:
         "Последний импорт PDF откачен.\n\n"
         f"Файл: {result['file_name']}\n"
         f"Удалено операций: {result['deleted_count']}"
+    )
+
+@router.message(Command("month_report"))
+async def cmd_month_report(message: Message) -> None:
+    now = datetime.now()
+    parts = (message.text or "").split(maxsplit=1)
+
+    year = now.year
+    month = now.month
+
+    if len(parts) == 2:
+        try:
+            raw_month = parts[1].strip()
+            if "." in raw_month:
+                month_str, year_str = raw_month.split(".", 1)
+                month = int(month_str)
+                year = int(year_str)
+            else:
+                month = int(raw_month)
+        except ValueError:
+            await message.answer(
+                "Формат:\n"
+                "/month_report\n"
+                "/month_report 05.2026"
+            )
+            return
+
+    report = get_month_report(year, month)
+
+    category_lines = [
+        f"{item['category']}: {format_money(float(item['total']))}"
+        for item in report["expenses_by_category"]
+    ]
+    if not category_lines:
+        category_lines.append("Расходов за месяц пока нет.")
+
+    source_lines = [
+        f"{item['source']}: {format_money(float(item['total']))}"
+        for item in report["expenses_by_source"]
+    ]
+    if not source_lines:
+        source_lines.append("Источников пока нет.")
+
+    await message.answer(
+        f"Отчёт за {month:02d}.{year}\n\n"
+        f"Доходы: {format_money(float(report['income_total']))}\n"
+        f"Расходы: {format_money(float(report['expense_total']))}\n"
+        f"Баланс: {format_money(float(report['balance']))}\n\n"
+        "Расходы по категориям:\n"
+        + "\n".join(category_lines)
+        + "\n\nИсточники:\n"
+        + "\n".join(source_lines)
     )
 
 @router.message()

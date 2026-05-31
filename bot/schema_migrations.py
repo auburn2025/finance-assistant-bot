@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from bot.database import get_connection, init_db
 
-SCHEMA_VERSION = "6"
+SCHEMA_VERSION = "7"
 
 
-def migrate_to_schema_6() -> None:
+def migrate_to_schema_7() -> None:
     init_db()
 
     with get_connection() as connection:
@@ -14,6 +14,9 @@ def migrate_to_schema_6() -> None:
 
         if "import_id" not in column_names:
             connection.execute("ALTER TABLE transactions ADD COLUMN import_id INTEGER")
+
+        if "operation_date" not in column_names:
+            connection.execute("ALTER TABLE transactions ADD COLUMN operation_date TEXT")
 
         connection.execute(
             """
@@ -40,3 +43,7 @@ def migrate_to_schema_6() -> None:
         )
 
         connection.commit()
+
+
+# совместимость со старым импортом
+migrate_to_schema_6 = migrate_to_schema_7
