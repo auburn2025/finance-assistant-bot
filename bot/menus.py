@@ -12,6 +12,8 @@ from bot.database import (
     get_db_status,
     get_report,
     get_month_report,
+    get_budget_limits,
+    get_budget_report,
     list_categories,
     list_classification_rules,
     list_recent_transactions,
@@ -78,6 +80,43 @@ def build_budget_import_warning_text() -> str | None:
         + "\n\n".join(lines)
     )
 
+def build_budget_limits_text() -> str:
+    limits = get_budget_limits()
+
+    if not limits:
+        return "Лимиты пока не настроены."
+
+    lines = [
+        f"{item['category']}: {format_money(float(item['monthly_limit']))}"
+        for item in limits
+    ]
+
+    return "Лимиты бюджета:\n\n" + "\n".join(lines)
+
+def build_check_limits_text(year: int, month: int) -> str:
+    items = check_budget_limits(year, month)
+
+    if not items:
+        return "Лимиты пока не настроены."
+
+    lines = []
+
+    for item in items:
+        icon = "🟢"
+        if item["status"] == "red":
+            icon = "🔴"
+        elif item["status"] == "yellow":
+            icon = "🟡"
+
+        lines.append(
+            f"{icon} {item['category']}\n"
+            f"{item['percent']}% "
+            f"({format_money(float(item['actual']))} из "
+            f"{format_money(float(item['limit']))})"
+        )
+
+    return "Контроль лимитов:\n\n" + "\n\n".join(lines)
+
 def main_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -134,6 +173,9 @@ def reports_keyboard() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="📊 Общий отчёт", callback_data="report:summary")],
             [InlineKeyboardButton(text="📅 Текущий месяц", callback_data="report:month_current")],
             [InlineKeyboardButton(text="📅 Прошлый месяц", callback_data="report:month_previous")],
+            [InlineKeyboardButton(text="💰 План / факт", callback_data="report:budget")],
+            [InlineKeyboardButton(text="⚠️ Контроль лимитов", callback_data="report:limits_check")],
+            [InlineKeyboardButton(text="📋 Лимиты бюджета", callback_data="report:limits")],
             [InlineKeyboardButton(text="🧾 Последние операции", callback_data="report:transactions")],
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
         ]
@@ -203,6 +245,58 @@ def build_month_report_text(year: int, month: int) -> str:
         + "\n".join(category_lines)
         + "\n\nИсточники:\n"
         + "\n".join(source_lines)
+    )
+
+def build_budget_report_text(year: int, month: int) -> str:
+    report = get_budget_report(year, month)
+
+    if not report:
+        return "Лимиты пока не настроены."
+
+    total_limit = 0.0
+    total_actual = 0.0
+    lines = []
+
+    for item in report:
+        limit = float(item["limit"])
+        actual = float(item["actual"])
+        delta = float(item["delta"])
+        percent = float(item["percent"])
+
+        total_limit += limit
+        total_actual += actual
+
+        status = "🟢"
+        if percent >= 100:
+            status = "🔴"
+        elif percent >= 80:
+            status = "🟡"
+
+        if delta > 0:
+            delta_text = f"Перерасход: {format_money(delta)}"
+        else:
+            delta_text = f"Остаток бюджета: {format_money(abs(delta))}"
+
+        lines.append(
+            f"{status} {item['category']}\n"
+            f"Лимит: {format_money(limit)}\n"
+            f"Факт: {format_money(actual)}\n"
+            f"Использовано: {percent}%\n"
+            f"{delta_text}"
+        )
+
+    total_delta = total_actual - total_limit
+    if total_delta > 0:
+        total_delta_text = f"Общий перерасход: {format_money(total_delta)}"
+    else:
+        total_delta_text = f"Общий остаток бюджета: {format_money(abs(total_delta))}"
+
+    return (
+        f"План / факт за {month:02d}.{year}\n\n"
+        f"План: {format_money(total_limit)}\n"
+        f"Факт: {format_money(total_actual)}\n"
+        f"{total_delta_text}\n\n"
+        + "\n\n".join(lines)
     )
 
 @router.message(Command("main"))
@@ -442,6 +536,27 @@ async def cb_report_month_current(callback: CallbackQuery) -> None:
     await callback.message.edit_text(text[:3900], reply_markup=reports_keyboard())
     await callback.answer()
 
+@router.callback_query(F.data == "report:budget")
+async def cb_report_budget(callback: CallbackQuery) -> None:
+    now = datetime.now()
+    text = build_budget_report_text(now.year, now.month)
+    await callback.message.edit_text(text[:3900], reply_markup=reports_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "report:limits")
+async def cb_report_limits(callback: CallbackQuery) -> None:
+    text = build_budget_limits_text()
+    await callback.message.edit_text(text[:3900], reply_markup=reports_keyboard())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "report:limits_check")
+async def cb_report_limits_check(callback: CallbackQuery) -> None:
+    now = datetime.now()
+    text = build_check_limits_text(now.year, now.month)
+    await callback.message.edit_text(text[:3900], reply_markup=reports_keyboard())
+    await callback.answer()
 
 @router.callback_query(F.data == "report:month_previous")
 async def cb_report_month_previous(callback: CallbackQuery) -> None:
