@@ -213,6 +213,7 @@ def reports_keyboard() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="📅 Прошлый месяц", callback_data="report:month_previous")],
             [InlineKeyboardButton(text="📤 CSV: все операции", callback_data="export:transactions")],
             [InlineKeyboardButton(text="📤 CSV: текущий месяц", callback_data="export:month_current")],
+            [InlineKeyboardButton(text="📥 Скачать dashboard", callback_data="export:dashboard")],
             [InlineKeyboardButton(text="🧾 Последние операции", callback_data="report:transactions")],
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
         ]
@@ -684,6 +685,30 @@ async def cb_export_month_current(callback: CallbackQuery) -> None:
 
     await callback.answer()
 
+@router.callback_query(F.data == "export:dashboard")
+async def cb_export_dashboard(callback: CallbackQuery) -> None:
+    dashboard_path = Path("local_dashboard/index.html")
+
+    if not dashboard_path.exists():
+        await callback.message.answer(
+            "Dashboard не найден.\n\n"
+            "Ожидался файл:\n"
+            "local_dashboard/index.html"
+        )
+        await callback.answer()
+        return
+
+    await callback.message.answer_document(
+        FSInputFile(
+            dashboard_path,
+            filename="finance_dashboard.html",
+        ),
+        caption=(
+            "Локальный dashboard для анализа CSV.\n\n"
+            "Скачай HTML-файл, открой в браузере и загрузи CSV из экспорта."
+        ),
+    )
+    await callback.answer()
 
 @router.callback_query(F.data == "budget:report")
 async def cb_budget_report(callback: CallbackQuery) -> None:

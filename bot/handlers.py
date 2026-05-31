@@ -224,6 +224,7 @@ async def cmd_help(message: Message) -> None:
         "/backup — создать резервную копию базы данных\n"
         "/export_transactions — экспортировать все операции в CSV\n"
         "/export_month MM.YYYY — экспортировать операции за месяц в CSV\n"
+        "/dashboard — скачать локальный HTML-dashboard\n"
         "/categories — показать категории бюджета\n"
         "/category_add <название> — добавить категорию\n"
         "/expense <сумма> <категория> <комментарий> — добавить расход\n"
@@ -1230,6 +1231,32 @@ async def cmd_check_limits(message: Message) -> None:
     await message.answer(
         "Контроль лимитов:\n\n"
         + "\n\n".join(lines)
+    )
+
+@router.message(Command("dashboard"))
+async def cmd_dashboard(message: Message) -> None:
+    dashboard_path = Path("local_dashboard/index.html")
+
+    if not dashboard_path.exists():
+        await message.answer(
+            "Dashboard не найден.\n\n"
+            "Ожидался файл:\n"
+            "local_dashboard/index.html"
+        )
+        return
+
+    await message.answer_document(
+        FSInputFile(
+            dashboard_path,
+            filename="finance_dashboard.html",
+        ),
+        caption=(
+            "Локальный dashboard для анализа CSV.\n\n"
+            "Как использовать:\n"
+            "1. Скачай этот HTML-файл.\n"
+            "2. Открой его в браузере.\n"
+            "3. Загрузи CSV из /export_transactions."
+        ),
     )
 
 @router.message()
