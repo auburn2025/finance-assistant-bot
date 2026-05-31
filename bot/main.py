@@ -6,9 +6,11 @@ from aiogram.types import BotCommand
 
 from bot.config import load_settings
 from bot.database import init_db
+from bot.expense_wizard import router as expense_wizard_router
 from bot.handlers import router
 from bot.menus import router as menu_router
 from bot.schema_migrations import migrate_to_schema_7
+
 
 async def main() -> None:
     logging.basicConfig(
@@ -24,24 +26,23 @@ async def main() -> None:
     dispatcher = Dispatcher()
 
     dispatcher.include_router(menu_router)
+    dispatcher.include_router(expense_wizard_router)
     dispatcher.include_router(router)
-    
 
     logging.info("Finance Assistant Bot started")
 
     await bot.set_my_commands(
-    [
-        BotCommand(command="main", description="Главное меню"),
-        BotCommand(command="report", description="Общий отчёт"),
-        BotCommand(command="month_report", description="Отчёт за месяц"),
-        BotCommand(command="budget_report", description="План/факт бюджета"),
-        BotCommand(command="budget_limits", description="Лимиты бюджета"),
-        BotCommand(command="check_limits", description="Контроль лимитов бюджета"),
-        BotCommand(command="help", description="Помощь"),
-        
-
-    ]
-)
+        [
+            BotCommand(command="main", description="Главное меню"),
+            BotCommand(command="report", description="Общий отчёт"),
+            BotCommand(command="month_report", description="Отчёт за месяц"),
+            BotCommand(command="budget_report", description="План/факт бюджета"),
+            BotCommand(command="budget_limits", description="Лимиты бюджета"),
+            BotCommand(command="check_limits", description="Контроль лимитов бюджета"),
+            BotCommand(command="expense_wizard", description="Добавить расход кнопками"),
+            BotCommand(command="help", description="Помощь"),
+        ]
+    )
     await dispatcher.start_polling(bot)
 
 
