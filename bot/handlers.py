@@ -696,15 +696,18 @@ async def cmd_pdf_import(message: Message) -> None:
         return
 
     total = float(result["total_amount"])
+
     await message.answer(
         "PDF импортирован.\n\n"
+        f"Тип выписки: {result.get('statement_type', 'unknown')}\n"
         f"Файл: {result['file_name']}\n"
         f"Добавлено расходов: {result['imported_count']}\n"
-        f"Сумма: {total:,.2f} ₽".replace(",", " ")
-        warning = build_budget_import_warning_text()
-        if warning:
-            await message.answer(warning)
+        f"Сумма: {format_money(total)}"
     )
+
+    warning = build_budget_import_warning_text()
+    if warning:
+        await message.answer(warning)
         
 
 @router.message(Command("pdf_imports"))
