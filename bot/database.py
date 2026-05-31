@@ -844,7 +844,8 @@ def create_database_backup() -> dict[str, object]:
     backup_dir = DB_PATH.parent / "backups"
     backup_dir.mkdir(parents=True, exist_ok=True)
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    created_at = datetime.now()
+    timestamp = created_at.strftime("%Y%m%d_%H%M%S")
     backup_path = backup_dir / f"finance_assistant_{timestamp}.db"
 
     shutil.copy2(DB_PATH, backup_path)
@@ -853,4 +854,5 @@ def create_database_backup() -> dict[str, object]:
         "path": str(backup_path),
         "file_name": backup_path.name,
         "size_bytes": backup_path.stat().st_size,
+        "created_at": created_at.strftime("%Y-%m-%d %H:%M:%S"),
     }
