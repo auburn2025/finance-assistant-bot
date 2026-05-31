@@ -93,8 +93,9 @@ def back_keyboard() -> InlineKeyboardMarkup:
 def operations_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [InlineKeyboardButton(text="➖ Добавить расход", callback_data="op:expense_wizard")],
             [InlineKeyboardButton(text="🧾 Последние операции", callback_data="op:transactions")],
-            [InlineKeyboardButton(text="➖ Как добавить расход", callback_data="op:expense_help")],
+            [InlineKeyboardButton(text="🗑 Удалить операцию", callback_data="op:delete_help")],
             [InlineKeyboardButton(text="➕ Как добавить доход", callback_data="op:income_help")],
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
         ]
@@ -183,6 +184,14 @@ async def cb_operations(callback: CallbackQuery) -> None:
     await callback.message.edit_text("💰 Операции", reply_markup=operations_keyboard())
     await callback.answer()
 
+@router.callback_query(F.data == "op:expense_wizard")
+async def cb_op_expense_wizard(callback: CallbackQuery) -> None:
+    await callback.message.answer(
+        "Добавление расхода.\n\n"
+        "Запусти мастер командой:\n"
+        "/expense_wizard"
+    )
+    await callback.answer()
 
 @router.callback_query(F.data == "op:transactions")
 async def cb_op_transactions(callback: CallbackQuery) -> None:
@@ -212,6 +221,18 @@ async def cb_op_expense_help(callback: CallbackQuery) -> None:
     )
     await callback.answer()
 
+@router.callback_query(F.data == "op:delete_help")
+async def cb_op_delete_help(callback: CallbackQuery) -> None:
+    await callback.message.edit_text(
+        "Удалить операцию:\n\n"
+        "/transaction_delete <id>\n\n"
+        "Пример:\n"
+        "/transaction_delete 174\n\n"
+        "ID операции можно посмотреть в разделе:\n"
+        "🧾 Последние операции",
+        reply_markup=operations_keyboard(),
+    )
+    await callback.answer()
 
 @router.callback_query(F.data == "op:income_help")
 async def cb_op_income_help(callback: CallbackQuery) -> None:
@@ -318,7 +339,7 @@ async def cb_statement_import(callback: CallbackQuery) -> None:
             f"Добавлено расходов: {result['imported_count']}\n"
             f"Сумма: {format_money(float(result['total_amount']))}"
         )
-        
+
         warning = build_budget_import_warning_text()
         if warning:
             text += "\n\n" + warning
