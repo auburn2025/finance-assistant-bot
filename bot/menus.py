@@ -18,6 +18,7 @@ from bot.database import (
     list_recent_transactions,
     export_classification_rules_to_csv,
     list_regular_payments,
+    list_upcoming_regular_payments,
     check_budget_limits,   
     create_database_backup,
 )
