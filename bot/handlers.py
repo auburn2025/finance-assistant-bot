@@ -510,8 +510,10 @@ async def cmd_regular(message: Message) -> None:
         category = item["category"] or "без категории"
         lines.append(
             f"#{item['id']} — {item['day_of_month']} число — {item['title']}\n"
-            f"   Статус: {status}; Сумма: {amount}; Категория: {category}; Последнее выполнение: {last_paid}"
-
+            f"   Статус: {status}\n"
+            f"   Сумма: {amount}\n"
+            f"   Категория: {category}\n"
+            f"   Последнее выполнение: {last_paid}"
         )
 
     await message.answer("Регулярные платежи:\n\n" + "\n".join(lines))

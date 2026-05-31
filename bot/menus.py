@@ -686,7 +686,10 @@ async def cb_regular_list(callback: CallbackQuery) -> None:
             category = item["category"] or "без категории"
             lines.append(
                 f"#{item['id']} — {item['day_of_month']} число — {item['title']}\n"
-                f"   Статус: {status}; Сумма: {amount}; Категория: {category}; Последнее выполнение: {last_paid}"
+                f"   Статус: {status}\n"
+                f"   Сумма: {amount}\n"
+                f"   Категория: {category}\n"
+                f"   Последнее выполнение: {last_paid}"
             )
         text = "Регулярные платежи:\n\n" + "\n".join(lines)
     await callback.message.edit_text(text[:3900], reply_markup=regular_keyboard())
