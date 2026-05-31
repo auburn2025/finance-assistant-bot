@@ -773,3 +773,17 @@ def check_budget_limits(year: int, month: int) -> list[dict]:
     result.sort(key=lambda x: x["percent"], reverse=True)
 
     return result
+def delete_transaction(transaction_id: int) -> bool:
+    init_db()
+
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            DELETE FROM transactions
+            WHERE id = ?
+            """,
+            (transaction_id,),
+        )
+        connection.commit()
+
+    return cursor.rowcount > 0

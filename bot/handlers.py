@@ -37,6 +37,7 @@ from bot.database import (
     get_budget_limits,
     get_budget_report,
     check_budget_limits,
+    delete_transaction,
 )
 
 
@@ -183,6 +184,7 @@ async def cmd_start(message: Message) -> None:
         "/budget_set — Установить лимиты бюджета\n"
         "/budget_limits — Показать лимиты бюджета\n"
         "/budget_report — Показать отчёт по бюджету\n"
+        "/transaction_delete <id> — удалить операцию\n"
     )
 
 
@@ -219,6 +221,7 @@ async def cmd_help(message: Message) -> None:
         "/budget_set — Установить лимиты бюджета\n"
         "/budget_limits — Показать лимиты бюджета\n"
         "/budget_report — Показать отчёт по бюджету\n"
+        "/transaction_delete <id> — удалить операцию\n"
     )
 
 
@@ -331,6 +334,32 @@ async def cmd_transactions(message: Message) -> None:
 
     await message.answer("Последние операции:\n\n" + "\n".join(lines))
 
+
+@router.message(Command("transaction_delete"))
+async def cmd_transaction_delete(message: Message) -> None:
+    parts = (message.text or "").split(maxsplit=1)
+
+    if len(parts) < 2:
+        await message.answer(
+            "Укажи id операции.\n\n"
+            "Пример:\n"
+            "/transaction_delete 174"
+        )
+        return
+
+    try:
+        transaction_id = int(parts[1])
+    except ValueError:
+        await message.answer("id операции должен быть числом.")
+        return
+
+    deleted = delete_transaction(transaction_id)
+
+    if not deleted:
+        await message.answer(f"Операция #{transaction_id} не найдена.")
+        return
+
+    await message.answer(f"Операция #{transaction_id} удалена.")
 
 @router.message(Command("report"))
 async def cmd_report(message: Message) -> None:
