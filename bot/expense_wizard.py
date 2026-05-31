@@ -251,3 +251,15 @@ async def expense_wizard_comment(message: Message, state: FSMContext) -> None:
     warning = build_limit_warning_text(category)
     if warning:
         await message.answer(warning)
+        
+@router.callback_query(F.data == "op:expense_wizard")
+async def cb_expense_wizard(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await state.set_state(ExpenseWizard.waiting_for_amount)
+
+    await callback.message.edit_text(
+        "Добавление расхода.\n\n"
+        "Введи сумму.\n"
+        "Пример: 750"
+    )
+    await callback.answer()

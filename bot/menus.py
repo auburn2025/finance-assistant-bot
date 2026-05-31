@@ -184,14 +184,6 @@ async def cb_operations(callback: CallbackQuery) -> None:
     await callback.message.edit_text("💰 Операции", reply_markup=operations_keyboard())
     await callback.answer()
 
-@router.callback_query(F.data == "op:expense_wizard")
-async def cb_op_expense_wizard(callback: CallbackQuery) -> None:
-    await callback.message.answer(
-        "Добавление расхода.\n\n"
-        "Запусти мастер командой:\n"
-        "/expense_wizard"
-    )
-    await callback.answer()
 
 @router.callback_query(F.data == "op:transactions")
 async def cb_op_transactions(callback: CallbackQuery) -> None:
