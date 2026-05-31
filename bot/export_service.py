@@ -22,15 +22,6 @@ EXPORT_COLUMNS = [
 ]
 
 
-def _safe_filename_part(value: str) -> str:
-    return (
-        value.replace(".", "_")
-        .replace("/", "_")
-        .replace("\\", "_")
-        .replace(" ", "_")
-    )
-
-
 def export_transactions_csv(
     year: int | None = None,
     month: int | None = None,
@@ -56,7 +47,10 @@ def export_transactions_csv(
             t.amount,
             c.name AS category,
             t.comment,
-            COALESCE(t.source, 'manual') AS source,
+            CASE
+                WHEN si.statement_type IS NOT NULL THEN si.statement_type
+                ELSE 'manual'
+            END AS source,
             COALESCE(si.statement_type, '') AS statement_type,
             COALESCE(si.file_name, '') AS statement_file,
             t.created_at
