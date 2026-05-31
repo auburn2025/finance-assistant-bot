@@ -259,31 +259,59 @@ def find_category_id(category_name: str) -> int | None:
 
 
 def add_transaction(
-    transaction_type: TransactionType,
+    transaction_type: str,
     amount: float,
     category_name: str,
     comment: str | None = None,
+    operation_date: str | None = None,
 ) -> int:
-    if transaction_type not in ("expense", "income"):
-        raise ValueError("Invalid transaction type")
+    init_db()
+
+    if transaction_type not in ("income", "expense"):
+        raise ValueError("Transaction type must be income or expense")
+
     if amount <= 0:
         raise ValueError("Amount must be positive")
 
-    category_id = find_category_id(category_name)
-    if category_id is None:
-        raise ValueError(f"Unknown category: {category_name}")
-
-    normalized_comment = " ".join((comment or "").strip().split()) or None
+    if operation_date is None:
+        operation_date = datetime.now().strftime("%d.%m.%Y")
 
     with get_connection() as connection:
+        category = connection.execute(
+            """
+            SELECT id
+            FROM categories
+            WHERE lower(name) = lower(?)
+              AND is_active = 1
+            """,
+            (category_name,),
+        ).fetchone()
+
+        if category is None:
+            raise ValueError(f"Unknown category: {category_name}")
+
         cursor = connection.execute(
             """
-            INSERT INTO transactions (type, amount, category_id, comment)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO transactions (
+                type,
+                amount,
+                category_id,
+                comment,
+                operation_date
+            )
+            VALUES (?, ?, ?, ?, ?)
             """,
-            (transaction_type, amount, category_id, normalized_comment),
+            (
+                transaction_type,
+                amount,
+                int(category["id"]),
+                comment,
+                operation_date,
+            ),
         )
+
         connection.commit()
+
         return int(cursor.lastrowid)
 
 
