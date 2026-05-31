@@ -185,6 +185,7 @@ def budget_keyboard() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="💰 План / факт", callback_data="budget:report")],
             [InlineKeyboardButton(text="⚠️ Контроль лимитов", callback_data="budget:limits_check")],
             [InlineKeyboardButton(text="📋 Лимиты бюджета", callback_data="budget:limits")],
+            [InlineKeyboardButton(text="⚙️ Настроить лимит", callback_data="budget:set_limit")],
             [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="menu:main")],
         ]
     )
