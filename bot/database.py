@@ -856,3 +856,69 @@ def create_database_backup() -> dict[str, object]:
         "size_bytes": backup_path.stat().st_size,
         "created_at": created_at.strftime("%Y-%m-%d %H:%M:%S"),
     }
+
+def list_upcoming_regular_payments(days_ahead: int = 7) -> list[dict]:
+    init_db()
+
+    today = datetime.now().date()
+    result = []
+
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT
+                rp.id,
+                rp.title,
+                rp.day_of_month,
+                rp.amount,
+                c.name AS category,
+                rp.last_paid_at
+            FROM regular_payments rp
+            LEFT JOIN categories c
+                ON c.id = rp.category_id
+            WHERE rp.is_active = 1
+            ORDER BY rp.day_of_month
+            """
+        ).fetchall()
+
+    for row in rows:
+        payment_day = int(row["day_of_month"])
+
+        year = today.year
+        month = today.month
+
+        try:
+            due_date = today.replace(day=payment_day)
+        except ValueError:
+            continue
+
+        if due_date < today:
+            if month == 12:
+                year += 1
+                month = 1
+            else:
+                month += 1
+
+            try:
+                due_date = due_date.replace(year=year, month=month, day=payment_day)
+            except ValueError:
+                continue
+
+        days_left = (due_date - today).days
+
+        if 0 <= days_left <= days_ahead:
+            result.append(
+                {
+                    "id": row["id"],
+                    "title": row["title"],
+                    "day_of_month": row["day_of_month"],
+                    "amount": row["amount"],
+                    "category": row["category"],
+                    "last_paid_at": row["last_paid_at"],
+                    "due_date": due_date.strftime("%d.%m.%Y"),
+                    "days_left": days_left,
+                }
+            )
+
+    result.sort(key=lambda item: item["days_left"])
+    return result

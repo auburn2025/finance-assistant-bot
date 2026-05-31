@@ -31,6 +31,7 @@ from bot.database import (
     export_classification_rules_to_csv,
     list_recent_transactions,
     list_regular_payments,
+    list_upcoming_regular_payments,
     mark_regular_paid,
     get_month_report,
     set_budget_limit,
@@ -236,7 +237,8 @@ async def cmd_help(message: Message) -> None:
         "/budget_report — Показать отчёт по бюджету\n"
         "/transaction_delete <id> — удалить операцию\n"
         "/quick_expense — быстро добавить расход <сумма> Формат:=> <категория> => <комментарий>\n"
-        "/calendar_sync — создать события Google Calendar из регулярных платежей\n\n"
+        "/calendar_sync — создать события Google Calendar из регулярных платежей\n"
+        "/upcoming — показать ближайшие платежи\n\n"
         "Примеры:\n"
         "/expense 1500 Продукты Магнит\n"
         "/income 124200 Прочее Зарплата\n"
@@ -510,6 +512,47 @@ async def cmd_regular(message: Message) -> None:
 
     await message.answer("Регулярные платежи:\n\n" + "\n".join(lines))
 
+@router.message(Command("upcoming"))
+async def cmd_upcoming(message: Message) -> None:
+    parts = (message.text or "").split(maxsplit=1)
+
+    days_ahead = 7
+    if len(parts) == 2:
+        try:
+            days_ahead = int(parts[1])
+        except ValueError:
+            await message.answer("Количество дней должно быть числом.\n\nПример:\n/upcoming 14")
+            return
+
+    payments = list_upcoming_regular_payments(days_ahead)
+
+    if not payments:
+        await message.answer(f"Ближайших платежей на {days_ahead} дней нет.")
+        return
+
+    lines = []
+    for item in payments:
+        amount = format_money(float(item["amount"])) if item["amount"] is not None else "без суммы"
+        category = item["category"] or "без категории"
+
+        if int(item["days_left"]) == 0:
+            left_text = "сегодня"
+        elif int(item["days_left"]) == 1:
+            left_text = "завтра"
+        else:
+            left_text = f"через {item['days_left']} дн."
+
+        lines.append(
+            f"#{item['id']} {item['title']}\n"
+            f"Дата: {item['due_date']} ({left_text})\n"
+            f"Сумма: {amount}\n"
+            f"Категория: {category}"
+        )
+
+    await message.answer(
+        f"Ближайшие платежи на {days_ahead} дней:\n\n"
+        + "\n\n".join(lines)
+    )
 
 @router.message(Command("regular_paid"))
 async def cmd_regular_paid(message: Message) -> None:

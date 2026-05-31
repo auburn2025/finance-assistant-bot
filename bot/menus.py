@@ -117,6 +117,37 @@ def build_check_limits_text(year: int, month: int) -> str:
 
     return "Контроль лимитов:\n\n" + "\n\n".join(lines)
 
+def build_upcoming_regular_text(days_ahead: int = 7) -> str:
+    payments = list_upcoming_regular_payments(days_ahead)
+
+    if not payments:
+        return f"Ближайших платежей на {days_ahead} дней нет."
+
+    lines = []
+
+    for item in payments:
+        amount = format_money(float(item["amount"])) if item["amount"] is not None else "без суммы"
+        category = item["category"] or "без категории"
+
+        if int(item["days_left"]) == 0:
+            left_text = "сегодня"
+        elif int(item["days_left"]) == 1:
+            left_text = "завтра"
+        else:
+            left_text = f"через {item['days_left']} дн."
+
+        lines.append(
+            f"#{item['id']} {item['title']}\n"
+            f"Дата: {item['due_date']} ({left_text})\n"
+            f"Сумма: {amount}\n"
+            f"Категория: {category}"
+        )
+
+    return (
+        f"Ближайшие платежи на {days_ahead} дней:\n\n"
+        + "\n\n".join(lines)
+    )
+
 def main_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -194,6 +225,7 @@ def regular_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="🔁 Список платежей", callback_data="regular:list")],
+            [InlineKeyboardButton(text="🔔 Ближайшие платежи", callback_data="regular:upcoming")],
             [InlineKeyboardButton(text="✅ Как отметить платёж", callback_data="regular:paid_help")],
             [InlineKeyboardButton(text="➕ Как добавить платёж", callback_data="regular:add_help")],
             [InlineKeyboardButton(text="📅 Синхронизация календаря", callback_data="regular:calendar_sync")],
@@ -627,6 +659,12 @@ async def cb_budget_limits_check(callback: CallbackQuery) -> None:
 @router.callback_query(F.data == "menu:regular")
 async def cb_regular(callback: CallbackQuery) -> None:
     await callback.message.edit_text("🔁 Регулярные платежи", reply_markup=regular_keyboard())
+    await callback.answer()
+
+@router.callback_query(F.data == "regular:upcoming")
+async def cb_regular_upcoming(callback: CallbackQuery) -> None:
+    text = build_upcoming_regular_text(7)
+    await callback.message.edit_text(text[:3900], reply_markup=regular_keyboard())
     await callback.answer()
 
 
