@@ -12,6 +12,8 @@ from bot.budget_wizard import router as budget_wizard_router
 from bot.schema_migrations import migrate_to_schema_7
 from bot.handlers import router
 from bot.menus import router as menu_router
+from bot.reminders import regular_payment_reminder_loop
+
 
 
 async def main() -> None:
@@ -26,6 +28,13 @@ async def main() -> None:
 
     bot = Bot(token=settings.bot_token)
     dispatcher = Dispatcher()
+
+    asyncio.create_task(
+        regular_payment_reminder_loop(
+            bot,
+            settings.notify_chat_id,
+        )
+    )
 
     dispatcher.include_router(menu_router)
     dispatcher.include_router(expense_wizard_router)
