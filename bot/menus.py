@@ -318,6 +318,10 @@ async def cb_statement_import(callback: CallbackQuery) -> None:
             f"Добавлено расходов: {result['imported_count']}\n"
             f"Сумма: {format_money(float(result['total_amount']))}"
         )
+        
+        warning = build_budget_import_warning_text()
+        if warning:
+            text += "\n\n" + warning
     await callback.message.edit_text(text, reply_markup=statements_keyboard())
     await callback.answer()
 
