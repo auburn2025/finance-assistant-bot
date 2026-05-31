@@ -2,6 +2,7 @@ import asyncio
 import logging
 
 from aiogram import Bot, Dispatcher
+from aiogram.types import BotCommand
 
 from bot.config import load_settings
 from bot.database import init_db
@@ -28,6 +29,14 @@ async def main() -> None:
 
     logging.info("Finance Assistant Bot started")
 
+    await bot.set_my_commands(
+    [
+        BotCommand(command="main", description="Главное меню"),
+        BotCommand(command="report", description="Общий отчёт"),
+        BotCommand(command="month_report", description="Отчёт за месяц"),
+        BotCommand(command="help", description="Помощь"),
+    ]
+)
     await dispatcher.start_polling(bot)
 
 

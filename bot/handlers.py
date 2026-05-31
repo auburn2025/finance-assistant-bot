@@ -713,7 +713,3 @@ async def log_message(message: Message) -> None:
     text = message.text or ""
 
     logging.info("Incoming message: user_id=%s chat_id=%s text=%r", user_id, chat_id, text)
-
-    await message.answer(
-        "Сообщение получил. Для ручного ввода используй команды /expense, /income или /classify."
-    )
