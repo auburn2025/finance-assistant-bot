@@ -91,15 +91,11 @@ TRANSFER_MARKERS = (
     "через СБП",
     "Яндекс Банк",
     "Яндекс Банк",
-    "Яндекс Банк",
-    "Файл содержит две выписки",
-    "За период с",
-    "после открытия Банковского счёта",
-    "до открытия Банковского счёта",
-    "№ Э",
-    "№ К",
+    "Яндекс Банк",    
     "«Счёт ЭДС»",
     "ЭСП",
+    "Перенос денежных средств с ЭДС",
+    "Перенос денежных средств",
 
 )
 REFUND_MARKERS = ("Возврат оплаты", "Возврат")
@@ -152,7 +148,13 @@ def clean_description(lines: list[str]) -> str:
 
 
 def is_transfer(description: str) -> bool:
-    return any(marker.lower() in description.lower() for marker in TRANSFER_MARKERS)
+    lowered = description.lower()
+    normalized = re.sub(r"\s+", " ", lowered).strip()
+
+    if "перенос денежных средств" in normalized:
+        return True
+
+    return any(marker.lower() in normalized for marker in TRANSFER_MARKERS)
 
 
 def is_refund(description: str) -> bool:
