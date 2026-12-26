@@ -26,6 +26,7 @@ MERCHANTS = {
     "Газпром межрегионгаз": ("Газ отдельно", ("межрегионгаз", "mezhregiongaz")),
     "Электроэнергия": ("Электроэнергия", ("электроэнергия", "электроснабжение", "энергосбыт")),
     "Вода": ("Вода и водоотведение", ("водоснабжение", "водоотведение", "водоканал")),
+    "Вывоз мусора": ("Вывоз мусора", ("обращениестко","вывозмусора")),
 }
 CAP = 2 * 1024 * 1024
 EVENT_RE = re.compile(r"[A-Za-z0-9._-]{1,100}")
@@ -47,7 +48,7 @@ def migrate_receipts(c):
       transaction_ids TEXT NOT NULL, detail TEXT NOT NULL,
       PRIMARY KEY(import_id,ordinal))""")
     c.execute("CREATE INDEX IF NOT EXISTS receipt_transaction_idx ON receipt_records(transaction_id)")
-    for category in ("Кафе / фастфуд","Электроэнергия","Вода и водоотведение"):
+    for category in ("Кафе / фастфуд","Электроэнергия","Вода и водоотведение","Вывоз мусора"):
         c.execute("INSERT INTO categories(name) SELECT ? WHERE NOT EXISTS(SELECT 1 FROM categories WHERE name=?)",(category,category))
 
 
@@ -119,7 +120,7 @@ def validate(r):
         items.append({"line_number":i,"name":name,"unit":unit,"quantity":qty,"unit_price":item["unit_price"],"line_total":item["line_total"]})
     if sum(kopecks(x["line_total"]) for x in items)!=amount:
         raise ValueError("sum_mismatch")
-    if merchant_config(store)[0] in {"Газ отдельно","Электроэнергия","Вода и водоотведение"}:
+    if merchant_config(store)[0] in {"Газ отдельно","Электроэнергия","Вода и водоотведение","Вывоз мусора"}:
         utilities=set()
         for item in items:
             text=normalized(item["name"])
@@ -127,6 +128,7 @@ def validate(r):
                 ("Газ отдельно",("газоснабжение","природныйгаз")),
                 ("Электроэнергия",("электроэнергия","электроснабжение")),
                 ("Вода и водоотведение",("водоснабжение","водоотведение","холоднаявода","горячаявода")),
+                ("Вывоз мусора",("обращениестко","вывозмусора")),
             ):
                 if any(term in text for term in terms):utilities.add(category)
         if utilities and utilities!={merchant_config(store)[0]}:
@@ -141,7 +143,7 @@ def validate(r):
 
 def event(c, key, status, note):
     # Duplicate and ordinary unpaid-bill notifications are intentionally silent.
-    silent=status in {"duplicate","bill_not_payment"}
+    silent=status in {"duplicate","bill_not_payment","link_only","notification_only","out_of_scope"}
     c.execute("INSERT INTO receipt_events(event_key,status,note,notified_at) VALUES (?,?,?,CASE WHEN ? THEN CURRENT_TIMESTAMP END)",
               (key,status,note,silent))
 
@@ -201,8 +203,9 @@ def import_batch(c, records):
             status=raw.get("detail_status","invalid") if isinstance(raw,dict) else "invalid"
             if not isinstance(status,str) or not re.fullmatch(r"[a-z_]{1,50}",status):
                 status="invalid"
-            event(c,eid,"bill_not_payment" if status=="bill_not_payment" else "review",status)
-            result["bill_not_payment" if status=="bill_not_payment" else "review"]+=1
+            disposition=status if status in {"bill_not_payment","link_only","notification_only","out_of_scope"} else "review"
+            event(c,eid,disposition,status)
+            result[disposition]+=1
             continue
         try:
             key,r,amount=validate(raw)
