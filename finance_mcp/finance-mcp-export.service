@@ -1,0 +1,18 @@
+[Unit]
+Description=Export minimal finance analytics snapshot (read-only source)
+ConditionPathExists=/opt/finance-assistant-bot/data/finance_assistant.db
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+ExecStart=/opt/finance-readonly-mcp/.venv/bin/python -B /opt/finance-readonly-mcp/snapshot.py --source /opt/finance-assistant-bot/data/finance_assistant.db --output /var/lib/finance-readonly-mcp/snapshot/finance.db --group finance-mcp
+NoNewPrivileges=true
+PrivateNetwork=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/finance-readonly-mcp/snapshot
+ReadOnlyPaths=/opt/finance-assistant-bot/data
+InaccessiblePaths=-/var/lib/yandex-receipts-mcp -/opt/finance-assistant-bot/.env -/opt/finance-assistant-bot/credentials.json -/opt/finance-assistant-bot/token.json

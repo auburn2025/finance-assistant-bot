@@ -1,0 +1,28 @@
+[Unit]
+Description=Private OpenAI tunnel for read-only personal finance analytics
+After=network-online.target finance-mcp-export.service
+Wants=network-online.target
+ConditionPathExists=/var/lib/finance-readonly-mcp/snapshot/finance.db
+ConditionPathExists=/var/lib/finance-readonly-mcp/runtime/runtime.key
+
+[Service]
+Type=simple
+User=finance-mcp
+Group=finance-mcp
+WorkingDirectory=/opt/finance-readonly-mcp
+Environment=HOME=/var/lib/finance-readonly-mcp/runtime
+Environment=FINANCE_MCP_DB=/var/lib/finance-readonly-mcp/snapshot/finance.db
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/finance-readonly-mcp/tunnel-client run --profile finance-readonly --profile-dir /var/lib/finance-readonly-mcp/profiles
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/finance-readonly-mcp/runtime /var/lib/finance-readonly-mcp/profiles
+InaccessiblePaths=/opt/finance-assistant-bot -/var/lib/yandex-receipts-mcp -/opt/yandex-receipts-mcp
+
+[Install]
+WantedBy=multi-user.target

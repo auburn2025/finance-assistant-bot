@@ -726,3 +726,7 @@ systemctl enable --now gmail-receipt-poll.timer
 systemctl start gmail-receipt-poll.service
 ```
 Остановка только Gmail: `systemctl disable --now gmail-receipt-poll.timer`.
+
+### Финансовый MCP
+
+[Отдельный read-only MCP для аналитики расходов, товаров, услуг и коммуналки](finance_mcp/README.md).

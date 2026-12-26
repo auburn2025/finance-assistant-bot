@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh finance analytics snapshot every five minutes
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+RandomizedDelaySec=15s
+Unit=finance-mcp-export.service
+
+[Install]
+WantedBy=timers.target
