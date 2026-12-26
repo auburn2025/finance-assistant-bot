@@ -5,6 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+WorkingDirectory=/opt/yandex-receipts-mcp
 User=yandex-mcp
 Group=yandex-mcp
 UMask=0077

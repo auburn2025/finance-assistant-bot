@@ -151,6 +151,10 @@ def main():
     if args.start_date:dt.date.fromisoformat(args.start_date)
     if not 1<=args.batch<=1000:parser.error("--batch must be 1..1000")
     os.umask(0o077)
+    # FastMCP loads settings relative to its working directory. Do not depend
+    # on the caller's possibly inaccessible home or untrusted .env file.
+    args.reader=args.reader.resolve();args.state=args.state.resolve();args.spool=args.spool.resolve()
+    os.chdir(args.reader.parent)
     spec=importlib.util.spec_from_file_location("private_receipt_reader",args.reader)
     reader=importlib.util.module_from_spec(spec);spec.loader.exec_module(reader)
     # The trusted parser obtains credentials from its own restricted environment.
