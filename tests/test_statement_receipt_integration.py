@@ -21,6 +21,7 @@ class PDFReceiptIntegration(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory()
         self.path=Path(self.temp.name)
         self.db=self.path/"test.db"
+        (self.path/"synthetic.pdf").write_bytes(b"%PDF-1.4 synthetic")
         for target,value in (("DATA_DIR",self.path),("DB_PATH",self.db)):
             p=patch.object(database,target,value);p.start();self.addCleanup(p.stop)
         self.addCleanup(self.temp.cleanup)

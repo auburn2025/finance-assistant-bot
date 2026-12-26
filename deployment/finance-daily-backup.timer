@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily finance backup with two rotating slots
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 Europe/Moscow
+Persistent=true
+Unit=finance-daily-backup.service
+
+[Install]
+WantedBy=timers.target

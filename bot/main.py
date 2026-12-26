@@ -2,7 +2,7 @@ import asyncio
 import logging
 import os
 
-from aiogram import Bot, Dispatcher
+from aiogram import Bot, Dispatcher, F
 from aiogram.types import BotCommand
 
 from bot.config import load_settings
@@ -19,19 +19,35 @@ from bot.utility_handlers import router as utility_router
 
 
 
+def build_dispatcher(chat_id: int | None) -> Dispatcher:
+    if chat_id is None:
+        raise RuntimeError("NOTIFY_CHAT_ID is required; finance bot must have an allowed chat")
+    dispatcher = Dispatcher()
+    # Restrict the root observers, including all current and future subrouters.
+    dispatcher.message.filter(F.chat.id == chat_id)
+    dispatcher.callback_query.filter(F.message.chat.id == chat_id)
+    dispatcher.include_router(utility_router)
+    dispatcher.include_router(menu_router)
+    dispatcher.include_router(expense_wizard_router)
+    dispatcher.include_router(income_wizard_router)
+    dispatcher.include_router(budget_wizard_router)
+    dispatcher.include_router(router)
+    return dispatcher
+
+
 async def main() -> None:
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
+    os.umask(0o077)
     settings = load_settings()
+    dispatcher = build_dispatcher(settings.notify_chat_id)
 
     migrate_to_schema_7()
 
     bot = Bot(token=settings.bot_token)
-    dispatcher = Dispatcher()
-
     asyncio.create_task(
         regular_payment_reminder_loop(
             bot,
@@ -48,12 +64,6 @@ async def main() -> None:
     if spool:
         asyncio.create_task(receipt_import_loop(bot, settings.notify_chat_id, spool))
 
-    dispatcher.include_router(utility_router)
-    dispatcher.include_router(menu_router)
-    dispatcher.include_router(expense_wizard_router)
-    dispatcher.include_router(income_wizard_router)
-    dispatcher.include_router(budget_wizard_router)
-    dispatcher.include_router(router)
 
 
     logging.info("Finance Assistant Bot started")

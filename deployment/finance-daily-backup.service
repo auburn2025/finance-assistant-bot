@@ -1,0 +1,17 @@
+[Unit]
+Description=Verified rotating private finance SQLite backup
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+Environment=TZ=Europe/Moscow
+ExecStart=/usr/bin/python3 -B /opt/finance-assistant-bot/bot/backup.py --source /opt/finance-assistant-bot/data/finance_assistant.db --directory /var/backups/finance-assistant-bot/daily --salt /var/lib/yandex-receipts-mcp/poll/utility-identity-salt
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/opt/finance-assistant-bot/data /var/lib/yandex-receipts-mcp/poll/utility-identity-salt
+ReadWritePaths=/var/backups/finance-assistant-bot
+TimeoutStartSec=5min

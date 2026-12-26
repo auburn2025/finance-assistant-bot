@@ -994,6 +994,7 @@ async def cmd_pdf_import(message: Message) -> None:
         f"Добавлено расходов: {result['imported_count']}\n"
         f"Сумма: {format_money(total)}\n"
         f"Сопоставлено с чеками: {result.get('matched_receipts', 0)}\n"
+        f"Сопоставлено с регулярными платежами: {result.get('matched_regular_payments', 0)}\n"
         f"На проверку: {result.get('receipt_review_count', 0)}"
     )
 
@@ -1294,9 +1295,6 @@ async def cmd_receipt_review_done(message: Message) -> None:
 
 
 @router.message()
-async def log_message(message: Message) -> None:
-    user_id = message.from_user.id if message.from_user else None
-    chat_id = message.chat.id
-    text = message.text or ""
-
-    logging.info("Incoming message: user_id=%s chat_id=%s text=%r", user_id, chat_id, text)
+async def ignore_message(message: Message) -> None:
+    # Group notes are deliberately ignored, not copied into server logs.
+    return

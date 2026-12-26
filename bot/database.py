@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import csv
 import sqlite3
-import shutil
 
 from pathlib import Path
 from typing import Literal
@@ -927,23 +926,14 @@ def update_transaction_category(transaction_id: int, category_name: str) -> bool
     return cursor.rowcount > 0
 
 def create_database_backup() -> dict[str, object]:
+    from bot.backup import backup_database
     init_db()
+    backup_dir=DB_PATH.parent/"backups"
+    backup_dir.mkdir(mode=0o700,parents=True,exist_ok=True)
+    backup_path=backup_database(DB_PATH,backup_dir/"manual-latest.db")
+    return {"path":str(backup_path),"file_name":backup_path.name,"size_bytes":backup_path.stat().st_size,
+            "created_at":datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 
-    backup_dir = DB_PATH.parent / "backups"
-    backup_dir.mkdir(parents=True, exist_ok=True)
-
-    created_at = datetime.now()
-    timestamp = created_at.strftime("%Y%m%d_%H%M%S")
-    backup_path = backup_dir / f"finance_assistant_{timestamp}.db"
-
-    shutil.copy2(DB_PATH, backup_path)
-
-    return {
-        "path": str(backup_path),
-        "file_name": backup_path.name,
-        "size_bytes": backup_path.stat().st_size,
-        "created_at": created_at.strftime("%Y-%m-%d %H:%M:%S"),
-    }
 
 def list_upcoming_regular_payments(days_ahead: int = 7) -> list[dict]:
     init_db()

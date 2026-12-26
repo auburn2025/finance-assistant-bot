@@ -523,6 +523,7 @@ async def cb_statement_import(callback: CallbackQuery) -> None:
             f"Добавлено расходов: {result['imported_count']}\n"
             f"Сумма: {format_money(float(result['total_amount']))}\n"
             f"Сопоставлено с чеками: {result.get('matched_receipts', 0)}\n"
+            f"Сопоставлено с регулярными платежами: {result.get('matched_regular_payments', 0)}\n"
             f"На проверку: {result.get('receipt_review_count', 0)}"
         )
 

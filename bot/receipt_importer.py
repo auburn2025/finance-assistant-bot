@@ -11,7 +11,7 @@ from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 
-from bot.database import get_connection
+from bot.database import CREDIT_PAYMENT_TITLE, get_connection
 
 # Match merchant, not merely category/amount. Unknown aliases are deliberately reviewed.
 MERCHANTS = {
@@ -266,8 +266,39 @@ def import_batch(c, records):
     return dict(result)
 
 
+def regular_credit_candidates(c, operation, date, amount):
+    # A same-size payment is not by itself proof of the same loan.
+    description=operation.description.casefold()
+    alfa=bool(re.search(r"\b(?:альфа[\s‑–—-]*банк|alfa[\s‑–—-]*bank)\b",description))
+    component=bool(re.search(r"процент|основн\w*\s+долг|principal|interest",description))
+    credit=component or bool(re.search(r"кредит|погашени\w*\s+(?:долг|задолженност)",description))
+    if operation.category!="Кредит" and not (alfa and credit):
+        return [],()
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='regular_payment_expenses'").fetchone():
+        return [],()
+    period=date.strftime("%Y-%m")
+    rows=c.execute("""SELECT e.period,e.confirmed,e.transaction_id,t.type,t.amount,t.import_id,cat.name AS tx_category
+        FROM regular_payment_expenses e JOIN regular_payments p ON p.id=e.payment_id
+        LEFT JOIN transactions t ON t.id=e.transaction_id LEFT JOIN categories cat ON cat.id=t.category_id
+        WHERE p.title=? AND (e.period=? OR substr(t.operation_date,4)=?)""",
+        (CREDIT_PAYMENT_TITLE,period,date.strftime("%m.%Y"))).fetchall()
+    possible=[r for r in rows if (alfa and credit) or component or r["amount"] is None or round(r["amount"]*100)==amount]
+    if not possible:
+        return [],()
+    claimed={tid for r in c.execute("SELECT transaction_ids FROM receipt_bank_reconciliations WHERE status='matched'")
+             for tid in json.loads(r["transaction_ids"])}
+    chosen=()
+    if len(possible)==1 and alfa and credit and not component and operation.category=="Кредит":
+        r=possible[0]
+        if (r["confirmed"] and r["period"]==period and r["type"]=="expense" and r["tx_category"]=="Кредит"
+                and r["amount"] is not None and round(r["amount"]*100)==amount and r["import_id"] is None
+                and r["transaction_id"] not in claimed):
+            chosen=(r["transaction_id"],)
+    return [r["transaction_id"] for r in possible],chosen
+
+
 def reconcile_bank(c,import_id,ordinal,operation):
-    """Return matched/review only for receipt candidates; otherwise import normally."""
+    """Match independently recorded fiscal receipts or recurring credit; review ambiguity."""
     date=dt.datetime.strptime(operation.operation_date,"%d.%m.%Y").date()
     amount=round(operation.amount*100)
     rows=c.execute("""SELECT r.*,t.amount AS tx_amount,t.comment AS tx_comment,t.import_id
@@ -290,6 +321,15 @@ def reconcile_bank(c,import_id,ordinal,operation):
     exact_weak={r["transaction_id"] for r in rows if round(r["tx_amount"]*100)==amount and (r["receipt_date"]==date.isoformat() or r["transaction_id"] in compatible)}
     same_day={tid for tid,r in compatible.items() if r["receipt_date"]==date.isoformat()}
     candidates=list(dict.fromkeys(candidates))
+    regular,regular_match=regular_credit_candidates(c,operation,date,amount)
+    if regular:
+        # A fiscal candidate competing with a regular payment is never silently selected.
+        chosen=regular_match if not (candidates or same_day or exact_weak) else ()
+        status="matched" if chosen else "review"
+        c.execute("INSERT INTO receipt_bank_reconciliations VALUES(?,?,?,?,?)",
+          (import_id,ordinal,status,json.dumps(chosen),json.dumps({"kind":"regular_credit","date":operation.operation_date,
+           "amount_kopecks":amount,"category":operation.category,"candidates":sorted(set(regular)|set(compatible)|exact_weak)},ensure_ascii=False)))
+        return "matched_regular" if chosen else "review"
     if not candidates and not same_day and not exact_weak:
         return None
     chosen=candidates[0] if len(candidates)==1 else ()
