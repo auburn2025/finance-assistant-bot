@@ -1,0 +1,27 @@
+[Unit]
+Description=Private OpenAI tunnel for Mail Receipts MCP (Yandex and Gmail)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/var/lib/yandex-receipts-mcp/credentials.json
+ConditionPathExists=/var/lib/yandex-receipts-mcp/runtime.key
+
+[Service]
+Type=simple
+User=yandex-mcp
+Group=yandex-mcp
+WorkingDirectory=/opt/yandex-receipts-mcp
+Environment=HOME=/var/lib/yandex-receipts-mcp
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=YANDEX_RECEIPTS_CREDENTIALS=/var/lib/yandex-receipts-mcp/credentials.json
+ExecStart=/opt/yandex-receipts-mcp/tunnel-client run --profile yandex-receipts --profile-dir /var/lib/yandex-receipts-mcp/profiles
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/yandex-receipts-mcp
+
+[Install]
+WantedBy=multi-user.target

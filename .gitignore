@@ -11,3 +11,13 @@ data/
 *.db
 credentials.json
 token.json
+
+gmail-credentials.json
+runtime.key
+profiles/
+spool/
+*.db-wal
+*.db-shm
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

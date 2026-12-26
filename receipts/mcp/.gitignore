@@ -1,0 +1,9 @@
+credentials.json
+gmail-credentials.json
+runtime.key
+profiles/
+spool/
+.venv/
+__pycache__/
+tunnel-client
+*.db
