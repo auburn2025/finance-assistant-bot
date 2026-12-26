@@ -6,6 +6,7 @@ import os
 class Settings:
     bot_token: str
     notify_chat_id: int | None = None
+    utility_docs_allow_group: bool = False
 
 
 def load_settings() -> Settings:
@@ -19,4 +20,5 @@ def load_settings() -> Settings:
     return Settings(
         bot_token=bot_token,
         notify_chat_id=notify_chat_id,
+        utility_docs_allow_group=os.getenv("UTILITY_DOCS_ALLOW_GROUP") == "1",
     )

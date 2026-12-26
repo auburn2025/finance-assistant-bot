@@ -48,11 +48,11 @@ async def main() -> None:
     if spool:
         asyncio.create_task(receipt_import_loop(bot, settings.notify_chat_id, spool))
 
+    dispatcher.include_router(utility_router)
     dispatcher.include_router(menu_router)
     dispatcher.include_router(expense_wizard_router)
     dispatcher.include_router(income_wizard_router)
     dispatcher.include_router(budget_wizard_router)
-    dispatcher.include_router(utility_router)
     dispatcher.include_router(router)
 
 

@@ -179,6 +179,19 @@ class IntegrationTests(unittest.TestCase):
             self.assertFalse(analytics.has_table(c,"utility_document_events"))
             self.assertEqual(analytics.utility_bills(c,"2026-02-01","2026-03-31")["bills"][0]["archived_pdf_count"],1)
 
+    def test_notifications_combine_gas_but_distinguish_events(self):
+        with closing(database.get_connection()) as c,c:
+            link={"source":"gas_invoice_link","status":"link_only"}
+            ui.import_batch(c,[("gas-link-a",link),("gas-link-b",link),("meter",gas()),("electricity",eirc())])
+        events=ui.pending_notifications()
+        summary=ui.notification_summary(events)
+        self.assertEqual(summary.count("Газ (Газпром"),1)
+        self.assertIn("показаний: 1; писем со ссылками на счета: 2 (суммы неизвестны)",summary)
+        self.assertIn("новых счетов: 1",summary)
+        self.assertIn("не оплаты",summary)
+        self.assertNotIn("показаний: 0",summary)
+        self.assertEqual(len(events),4)
+
     def test_bill_revision_same_day_not_inferred(self):
         a=eirc();b=eirc();b["bills"][0]["due_kopecks"]=13000
         with closing(database.get_connection()) as c,c:ui.import_batch(c,[("x",a),("y",b)])

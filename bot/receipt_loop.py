@@ -32,13 +32,7 @@ async def receipt_import_loop(bot, chat_id, spool):
                 if chat_id:
                     events=await asyncio.to_thread(utility_importer.pending_notifications)
                     if events:
-                        if len(events)>5:
-                            from collections import Counter
-                            counts=Counter(e["status"] for e in events)
-                            lines=[f"🏠 ЖКУ: документов обработано {counts['recorded']}, требуют проверки {counts['review']}, только ссылки {counts['link_only']}."]
-                        else:
-                            lines=[("✅ " if e["status"]=="recorded" else "⚠️ ")+e["note"] for e in events]
-                        await bot.send_message(chat_id,"\n".join(lines))
+                        await bot.send_message(chat_id,utility_importer.notification_summary(events))
                         await asyncio.to_thread(utility_importer.notified,[e["event_key"] for e in events])
         except Exception as exc:
             logging.error("Utility import delayed: %s",type(exc).__name__)

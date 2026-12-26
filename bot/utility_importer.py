@@ -218,8 +218,44 @@ def import_spool(directory,*,db_path=None,dry_run=False):
 def pending_notifications(limit=100):
     c=get_connection()
     try:
-        return [dict(r) for r in c.execute("SELECT event_key,status,note FROM utility_events WHERE notified_at IS NULL ORDER BY created_at,event_key LIMIT ?",(limit,))]
+        return [dict(r) for r in c.execute("SELECT event_key,source,status,note FROM utility_events WHERE notified_at IS NULL ORDER BY created_at,event_key LIMIT ?",(limit,))]
     finally:c.close()
+
+
+def notification_summary(events):
+    # Both gas senders describe different events of the same service.
+    labels={"gas_invoice_link":"Газ (Газпром межрегионгаз Астрахань)",
+            "my_gas":"Газ (Газпром межрегионгаз Астрахань)",
+            "astrc":"Астраханская энергосбытовая компания",
+            "rostelecom":"Ростелеком"}
+    groups={}
+    for event in events:
+        label=labels.get(event["source"],"Прочие ЖКУ")
+        counts=groups.setdefault(label,Counter())
+        status=event["status"]
+        if status=="recorded":
+            match=re.fullmatch(r"ЖКУ, .+: новых счетов (\d+), показаний (\d+)",event["note"])
+            if match:
+                counts["bills"]+=int(match[1])
+                counts["readings"]+=int(match[2])
+            else:
+                counts["recorded"]+=1
+        else:
+            counts[status]+=1
+    lines=["🏠 ЖКУ (счета и показания, не оплаты)"]
+    for label,counts in groups.items():
+        details=[]
+        for key,title in (("bills","новых счетов"),("readings","показаний"),("recorded","обработано документов"),
+                          ("link_only","писем со ссылками на счета"),("review","требуют проверки")):
+            if counts[key]:
+                detail=f"{title}: {counts[key]}"
+                if key=="link_only":
+                    detail+=" (суммы неизвестны)"
+                details.append(detail)
+        if details:
+            icon="⚠️" if counts["link_only"] or counts["review"] else "✅"
+            lines.append(f"{icon} {label}: "+"; ".join(details))
+    return "\n".join(lines)
 
 
 def notified(keys):
