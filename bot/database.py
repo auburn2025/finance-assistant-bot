@@ -6,7 +6,7 @@ import shutil
 
 from pathlib import Path
 from typing import Literal
-from datetime import datetime
+from datetime import date, datetime
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
@@ -38,13 +38,15 @@ DEFAULT_CATEGORIES = [
     "Прочее",
 ]
 
+CREDIT_PAYMENT_TITLE = "Платёж по кредиту Альфа-Банк"
+
 DEFAULT_REGULAR_PAYMENTS = [
     ("Распределить зарплату", 10, None, "Прочее"),
     ("Загрузить выписки и разобрать бюджет", 11, None, "Прочее"),
     ("Снять / передать показания: газ, вода, свет", 23, None, "Коммунальные услуги: свет, вода, мусор"),
     ("Проверить деньги на кредит и сделать перевод в Альфа-Банк", 25, 11000.0, "Кредит"),
     ("Оплатить коммунальные услуги", 27, 3250.0, "Коммунальные услуги: свет, вода, мусор"),
-    ("Платёж по кредиту Альфа-Банк", 27, 11000.0, "Кредит"),
+    (CREDIT_PAYMENT_TITLE, 27, 11000.0, "Кредит"),
 ]
 
 DEFAULT_CLASSIFICATION_RULES = [
@@ -139,6 +141,15 @@ def init_db() -> None:
             )
             """
         )
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS regular_payment_expenses (
+                payment_id INTEGER NOT NULL,
+                period TEXT NOT NULL,
+                transaction_id INTEGER NOT NULL UNIQUE,
+                confirmed INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY(payment_id, period)
+            )
+        """)
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS classification_rules (
@@ -416,6 +427,11 @@ def list_regular_payments() -> list[dict[str, str]]:
             int(item["day_of_month"]),
             item.get("last_paid_at"),
         )
+        if item["title"]==CREDIT_PAYMENT_TITLE:
+            with get_connection() as connection:
+                item["is_paid_for_period"]=bool(connection.execute(
+                    "SELECT 1 FROM regular_payment_expenses WHERE payment_id=? AND period=? AND confirmed=1",
+                    (item["id"],datetime.now().strftime("%Y-%m"))).fetchone())
         result.append(item)
 
     return result
@@ -454,19 +470,66 @@ def add_regular_payment(
         return int(cursor.lastrowid)
 
 
-def mark_regular_paid(regular_payment_id: int) -> bool:
+def record_regular_expense(connection, payment_id: int, period: str, paid_date: date, *, planned_date=False):
+    """Record a confirmed instalment once per payment/month, inside caller's transaction."""
+    if date.fromisoformat(period+"-01").strftime("%Y-%m") != period or paid_date > datetime.now().date():
+        raise ValueError("Некорректный период или дата оплаты")
+    payment=connection.execute(
+        """SELECT rp.*,c.name AS category FROM regular_payments rp JOIN categories c ON c.id=rp.category_id
+           WHERE rp.id=? AND rp.is_active=1 AND c.is_active=1""",(payment_id,)).fetchone()
+    if not payment or payment["title"]!=CREDIT_PAYMENT_TITLE or payment["category"]!="Кредит" or not payment["amount"] or payment["amount"]<=0:
+        raise ValueError("Этот платёж не настроен для автоматического учёта расходов")
+    existing=connection.execute("""
+        SELECT e.transaction_id,t.id AS present FROM regular_payment_expenses e
+        LEFT JOIN transactions t ON t.id=e.transaction_id WHERE e.payment_id=? AND e.period=?
+    """,(payment_id,period)).fetchone()
+    if existing:
+        if existing["present"] is None:
+            raise ValueError("Связанная операция удалена; требуется проверка")
+        connection.execute("UPDATE regular_payment_expenses SET confirmed=1 WHERE payment_id=? AND period=?",(payment_id,period))
+        return "existing",existing["transaction_id"]
+    # Don't silently duplicate an existing payment imported or entered manually.
+    month=period[5:7]+"."+period[:4]
+    candidates=connection.execute("""SELECT id,amount,comment FROM transactions
+        WHERE type='expense' AND category_id=? AND substr(operation_date,4)=?
+        AND id NOT IN (SELECT transaction_id FROM regular_payment_expenses)""",(payment["category_id"],month)).fetchall()
+    exact=[r for r in candidates if round(r["amount"]*100)==round(payment["amount"]*100)]
+    possible=[r for r in candidates if "альфа" in (r["comment"] or "").casefold()]
+    if exact or possible:
+        if len(exact)!=1 or any(r["id"]!=exact[0]["id"] for r in possible) or not (
+            "альфа" in (exact[0]["comment"] or "").casefold() or
+            "ручное добавление: оплата кредита" in (exact[0]["comment"] or "").casefold()):
+            raise ValueError("В этом месяце есть похожая операция по кредиту; проверь расходы вручную")
+        tid=exact[0]["id"]; status="existing"
+    else:
+        note=f"Регулярный платёж: {payment['title']} | период {period} | подтверждено пользователем"
+        if planned_date:note+=" | дата плановая"
+        tid=connection.execute("""INSERT INTO transactions(type,amount,category_id,comment,operation_date)
+          VALUES ('expense',?,?,?,?)""",(payment["amount"],payment["category_id"],note,paid_date.strftime("%d.%m.%Y"))).lastrowid
+        status="created"
+    connection.execute("INSERT INTO regular_payment_expenses(payment_id,period,transaction_id) VALUES (?,?,?)",(payment_id,period,tid))
+    return status,tid
+
+
+def mark_regular_paid(regular_payment_id: int, period: str | None=None) -> str | None:
     init_db()
+    today=datetime.now().date()
+    period=period or today.strftime("%Y-%m")
     with get_connection() as connection:
-        cursor = connection.execute(
-            """
-            UPDATE regular_payments
-            SET last_paid_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND is_active = 1
-            """,
-            (regular_payment_id,),
-        )
-        connection.commit()
-        return cursor.rowcount > 0
+        connection.execute("BEGIN IMMEDIATE")
+        row=connection.execute("SELECT title FROM regular_payments WHERE id=? AND is_active=1",(regular_payment_id,)).fetchone()
+        if not row:return None
+        status="marked"
+        if row["title"]==CREDIT_PAYMENT_TITLE:
+            if period!=today.strftime("%Y-%m"):
+                # A reminder can be sent a few days before the next month starts.
+                from datetime import timedelta
+                if period!=(today+timedelta(days=7)).strftime("%Y-%m"):
+                    raise ValueError("Кнопка относится к другому месяцу; проверь платёж вручную")
+            status,_=record_regular_expense(connection,regular_payment_id,period,today)
+        connection.execute("UPDATE regular_payments SET last_paid_at=CURRENT_TIMESTAMP WHERE id=?",(regular_payment_id,))
+        return status
+
 
 
 def list_classification_rules() -> list[dict[str, str]]:
@@ -960,8 +1023,13 @@ def list_upcoming_regular_payments(days_ahead: int = 7) -> list[dict]:
             previous_due_date = None
 
         if last_paid_date is not None and previous_due_date is not None:
-            if previous_due_date <= last_paid_date <= due_date:
+            if row["title"]!=CREDIT_PAYMENT_TITLE and previous_due_date <= last_paid_date <= due_date:
                 continue
+        if row["title"]==CREDIT_PAYMENT_TITLE:
+            with get_connection() as connection:
+                paid=connection.execute("SELECT 1 FROM regular_payment_expenses WHERE payment_id=? AND period=? AND confirmed=1",
+                  (row["id"],due_date.strftime("%Y-%m"))).fetchone()
+            if paid:continue
 
         days_left = (due_date - today).days
 
@@ -1033,20 +1101,15 @@ def is_regular_payment_paid_for_period(day_of_month: int, last_paid_at: str | No
 
     return previous_due_date <= last_paid_date <= due_date
 
-def mark_regular_unpaid(payment_id: int) -> bool:
+def mark_regular_unpaid(payment_id: int, period: str | None=None) -> str | None:
     init_db()
-
+    period=period or datetime.now().strftime("%Y-%m")
     with get_connection() as connection:
-        cursor = connection.execute(
-            """
-            UPDATE regular_payments
-            SET last_paid_at = NULL
-            WHERE id = ?
-              AND is_active = 1
-            """,
-            (payment_id,),
-        )
-
-        connection.commit()
-
-    return cursor.rowcount > 0
+        connection.execute("BEGIN IMMEDIATE")
+        row=connection.execute("SELECT title FROM regular_payments WHERE id=? AND is_active=1",(payment_id,)).fetchone()
+        if not row:return None
+        connection.execute("UPDATE regular_payments SET last_paid_at=NULL WHERE id=?",(payment_id,))
+        if row["title"]==CREDIT_PAYMENT_TITLE:
+            changed=connection.execute("UPDATE regular_payment_expenses SET confirmed=0 WHERE payment_id=? AND period=?",(payment_id,period)).rowcount
+            if changed:return "expense_kept"
+        return "marked"

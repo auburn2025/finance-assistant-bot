@@ -19,6 +19,7 @@ from bot.statement_importer import (
 
 from bot.export_service import export_transactions_csv
 from bot.calendar_service import sync_regular_payments_to_calendar
+from bot.config import load_settings
 from bot.database import (
     add_category,
     add_classification_rule,
@@ -600,15 +601,16 @@ async def cmd_regular_unpaid(message: Message) -> None:
         await message.answer("id должен быть числом.")
         return
 
+    if message.chat.id!=load_settings().notify_chat_id:return
     updated = mark_regular_unpaid(payment_id)
 
     if not updated:
         await message.answer(f"Регулярный платёж #{payment_id} не найден.")
         return
 
-    await message.answer(
-        f"Отметка выполнения регулярного платежа #{payment_id} снята."
-    )
+    text=f"Отметка выполнения регулярного платежа #{payment_id} снята."
+    if updated=="expense_kept":text+=" Уже учтённый расход сохранён; дубля не будет."
+    await message.answer(text)
 
 @router.message(Command("upcoming"))
 async def cmd_upcoming(message: Message) -> None:
@@ -665,9 +667,16 @@ async def cmd_regular_paid(message: Message) -> None:
         await message.answer("id должен быть числом.")
         return
 
-    updated = mark_regular_paid(payment_id)
+    if message.chat.id!=load_settings().notify_chat_id:return
+    try:
+        updated=mark_regular_paid(payment_id)
+    except ValueError as exc:
+        await message.answer(str(exc));return
     if updated:
-        await message.answer(f"Регулярный платёж #{payment_id} отмечен выполненным.")
+        text=f"Регулярный платёж #{payment_id} отмечен выполненным."
+        if updated=="created":text+=" Расход добавлен."
+        elif updated=="existing":text+=" Расход уже учтён; дубль не создан."
+        await message.answer(text)
     else:
         await message.answer(f"Регулярный платёж #{payment_id} не найден.")
 

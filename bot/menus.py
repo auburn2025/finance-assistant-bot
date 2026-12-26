@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import re
 
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, FSInputFile
 from bot.bank_statement_parser import build_statement_preview, parse_statement_text
 from bot.calendar_service import sync_regular_payments_to_calendar
+from bot.config import load_settings
 from bot.database import (
     get_db_status,
     get_report,
@@ -769,25 +771,34 @@ async def cb_regular_list(callback: CallbackQuery) -> None:
     await callback.message.edit_text(text[:3900], reply_markup=regular_keyboard())
     await callback.answer()
 
+def regular_callback_period(callback):
+    if not isinstance(callback.message,Message) or callback.message.chat.id!=load_settings().notify_chat_id:
+        raise ValueError("Недоступно в этом чате")
+    parts=callback.data.split(":")
+    payment_id=int(parts[1])
+    if len(parts)==3:
+        period=parts[2]
+        if datetime.strptime(period,"%Y-%m").strftime("%Y-%m")!=period:raise ValueError("Некорректный период")
+    else:
+        # Legacy buttons also carry the original due date in the reminder text.
+        match=re.search(rf"(?m)^#{payment_id} [^\n]+\nДата: (\d{{2}}\.\d{{2}}\.\d{{4}})",callback.message.text or "")
+        if not match:raise ValueError("Обнови список напоминаний")
+        period=datetime.strptime(match[1],"%d.%m.%Y").strftime("%Y-%m")
+    return payment_id,period
+
+
 @router.callback_query(F.data.startswith("regular_unpaid:"))
 async def cb_regular_unpaid_inline(callback: CallbackQuery) -> None:
-    raw_id = callback.data.split(":", 1)[1]
-
     try:
-        payment_id = int(raw_id)
-    except ValueError:
-        await callback.answer("Некорректный id платежа", show_alert=True)
-        return
-
-    updated = mark_regular_unpaid(payment_id)
-
+        payment_id,period=regular_callback_period(callback)
+        updated=mark_regular_unpaid(payment_id,period)
+    except ValueError as exc:
+        await callback.answer(str(exc),show_alert=True);return
     if not updated:
-        await callback.answer("Платёж не найден", show_alert=True)
-        return
-
-    await callback.message.answer(
-        f"Отметка выполнения регулярного платежа #{payment_id} снята."
-    )
+        await callback.answer("Платёж не найден",show_alert=True);return
+    message=f"Отметка выполнения регулярного платежа #{payment_id} снята."
+    if updated=="expense_kept":message+=" Уже учтённый расход сохранён; при повторном подтверждении дубля не будет."
+    await callback.message.answer(message)
     await callback.answer("Отметка снята")
 
 
@@ -834,24 +845,19 @@ async def cb_regular_calendar_sync(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data.startswith("regular_paid:"))
 async def cb_regular_paid_inline(callback: CallbackQuery) -> None:
-    raw_id = callback.data.split(":", 1)[1]
-
     try:
-        payment_id = int(raw_id)
-    except ValueError:
-        await callback.answer("Некорректный id платежа", show_alert=True)
-        return
-
-    updated = mark_regular_paid(payment_id)
-
+        payment_id,period=regular_callback_period(callback)
+        updated=mark_regular_paid(payment_id,period)
+    except ValueError as exc:
+        await callback.answer(str(exc),show_alert=True);return
     if not updated:
-        await callback.answer("Платёж не найден", show_alert=True)
-        return
-
-    await callback.message.answer(
-        f"Регулярный платёж #{payment_id} отмечен выполненным."
-    )
+        await callback.answer("Платёж не найден",show_alert=True);return
+    message=f"Регулярный платёж #{payment_id} отмечен выполненным."
+    if updated=="created":message+=" Расход добавлен."
+    elif updated=="existing":message+=" Расход уже учтён; дубль не создан."
+    await callback.message.answer(message)
     await callback.answer("Отмечено")
+
 
 @router.callback_query(F.data == "menu:settings")
 async def cb_settings(callback: CallbackQuery) -> None:

@@ -128,15 +128,16 @@ def build_upcoming_reminder_keyboard(days_ahead: int = 7) -> InlineKeyboardMarku
 
     for item in payments:
         payment_id = int(item["id"])
+        period = datetime.strptime(item["due_date"],"%d.%m.%Y").strftime("%Y-%m")
         rows.append(
             [
                 InlineKeyboardButton(
                     text=f"✅ Оплачено #{payment_id}",
-                    callback_data=f"regular_paid:{payment_id}",
+                    callback_data=f"regular_paid:{payment_id}:{period}",
                 ),
                 InlineKeyboardButton(
                     text=f"↩️ Снять #{payment_id}",
-                    callback_data=f"regular_unpaid:{payment_id}",
+                    callback_data=f"regular_unpaid:{payment_id}:{period}",
                 ),
             ]
         )

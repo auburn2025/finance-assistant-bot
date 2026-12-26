@@ -6,10 +6,10 @@ from bot.database import get_connection, init_db
 from bot.receipt_importer import migrate_receipts
 from bot.utility_importer import migrate_utilities
 
-SCHEMA_VERSION = "10"
+SCHEMA_VERSION = "11"
 
 
-def migrate_to_schema_10() -> None:
+def migrate_to_schema_11() -> None:
     init_db()
 
     with closing(get_connection()) as connection, connection:
@@ -60,4 +60,4 @@ def migrate_to_schema_10() -> None:
 
 
 # совместимость со старым импортом
-migrate_to_schema_7 = migrate_to_schema_8 = migrate_to_schema_9 = migrate_to_schema_10
+migrate_to_schema_7 = migrate_to_schema_8 = migrate_to_schema_9 = migrate_to_schema_10 = migrate_to_schema_11
