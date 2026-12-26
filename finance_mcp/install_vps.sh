@@ -21,6 +21,10 @@ done
 install -o root -g finance-mcp -m 0750 "$1" "$app/tunnel-client"
 python3 -m venv "$app/.venv"
 "$app/.venv/bin/python" -m pip install -r "$app/requirements.txt"
+# Root owns the environment; the dedicated user may read/execute it, never write.
+chgrp -hR finance-mcp "$app/.venv"
+find "$app/.venv" -type d -exec chmod g+rx {} +
+find "$app/.venv" -type f -exec chmod g+rX {} +
 for unit in finance-mcp-tunnel.service finance-mcp-export.service finance-mcp-export.timer; do
     install -o root -g root -m 0644 "$src/$unit" "/etc/systemd/system/$unit"
 done
