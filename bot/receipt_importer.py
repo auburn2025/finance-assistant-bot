@@ -114,7 +114,8 @@ def validate(r):
     paid=r.get("payment_confirmed") is True
     payload={"store":store,"receipt_date_local":date.isoformat(),"receipt_time_local":stamp.isoformat(),
              "currency":"RUB","type":typ,"fiscal":dict(zip(("fn","fd","fpd"),key)),
-             "total":r["total"],"items_sum":r["items_sum"],"items":items,"payment_confirmed":paid}
+             "total":r["total"],"items_sum":r["items_sum"],"items":items,"payment_confirmed":paid,
+             "mail_source":r.get("mail_source") if r.get("mail_source") in {"yandex","gmail"} else "unknown"}
     return key,payload,amount
 
 

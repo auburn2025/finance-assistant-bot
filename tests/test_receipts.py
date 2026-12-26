@@ -161,4 +161,33 @@ class PollTests(unittest.TestCase):
                 self.assertEqual(poller.poll(reader,state,spool)["queued"],3)
             self.assertEqual(len(list(spool.glob("*.json"))),5)
 
+    def test_independent_mailbox_cursors_and_shared_fiscal_dedup(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);spool=root/"spool"
+            class Fake:
+                def response(self,name):return name,[b"10" if name=="UIDVALIDITY" else b"2"]
+            opened=[]
+            @contextmanager
+            def mailbox(source="yandex"):
+                opened.append(source)
+                yield Fake()
+            reader=SimpleNamespace(mailbox=mailbox,imap_date=lambda x:x.isoformat(),candidate_uids=lambda c,*q:{1})
+            with patch.object(poller,"read_uid",side_effect=lambda r,c,uid:receipt("321")):
+                poller.poll(reader,root/"yandex"/"state.json",spool,"2026-01-01",mail_source="yandex")
+                poller.poll(reader,root/"gmail"/"state.json",spool,"2026-01-01",mail_source="gmail")
+            self.assertEqual(opened,["yandex","gmail"])
+            self.assertEqual(sorted(p.name for p in spool.glob("*.json")),["gmail-10-1.json","yandex-10-1.json"])
+            records=ri.load_spool(spool)
+            self.assertEqual({value["mail_source"] for _,value in records},{"gmail","yandex"})
+            with sqlite3.connect(":memory:") as c:
+                c.row_factory=sqlite3.Row
+                c.execute("CREATE TABLE categories(id INTEGER PRIMARY KEY,name TEXT UNIQUE,is_active INTEGER DEFAULT 1)")
+                c.execute("INSERT INTO categories(name) VALUES ('Продукты')")
+                c.execute("CREATE TABLE transactions(id INTEGER PRIMARY KEY,type TEXT,amount REAL,category_id INTEGER,comment TEXT,operation_date TEXT,import_id INTEGER)")
+                ri.migrate_receipts(c)
+                self.assertEqual(ri.import_batch(c,records),{"duplicate":1,"imported":1})
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM transactions").fetchone()[0],1)
+            with self.assertRaises(RuntimeError):
+                poller.poll(reader,root/"yandex"/"state.json",spool,mail_source="gmail")
+
 if __name__=="__main__":unittest.main()

@@ -1,4 +1,4 @@
-"""Private host-side IMAP poller. Reuses the installed read-only MCP parser."""
+"""Private host-side IMAP poller for Yandex or Gmail. Reuses the installed read-only MCP parser."""
 from __future__ import annotations
 
 import argparse
@@ -93,50 +93,56 @@ def mailbox_response(c,name):
     return int(values[0])
 
 
-def poll(reader, state_file, spool, start_date=None, batch=200):
+def poll(reader, state_file, spool, start_date=None, batch=200, mail_source="yandex"):
     state_file=Path(state_file);spool=Path(spool)
     state_file.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
     spool.mkdir(mode=0o700,parents=True,exist_ok=True)
     with (state_file.parent/".poll.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         state=json.loads(state_file.read_text()) if state_file.exists() else None
-        with reader.mailbox() as c:
+        if mail_source not in {"gmail","yandex"}:raise ValueError("unsupported mailbox")
+        if state and state.get("mail_source","yandex")!=mail_source:
+            raise RuntimeError("cursor belongs to another mailbox")
+        with (reader.mailbox() if mail_source=="yandex" else reader.mailbox("gmail")) as c:
             validity=mailbox_response(c,"UIDVALIDITY")
+            initial_uidnext=mailbox_response(c,"UIDNEXT")
             if not state or state["uidvalidity"]!=validity:
                 # A mailbox UID reset invalidates a numeric cursor. Rescan from
                 # the explicitly persisted starting date; fiscal keys deduplicate.
                 start=(state or {}).get("start_date") or start_date or dt.date.today().isoformat()
                 last=0
-                initial_uidnext=mailbox_response(c,"UIDNEXT")
                 query=("SINCE",reader.imap_date(dt.date.fromisoformat(start)))
             else:
                 start=state["start_date"];last=state["last_uid"]
                 query=("UID",f"{last+1}:*")
-            status,data=c.uid("SEARCH",None,*query)
-            if status!="OK":raise RuntimeError("IMAP search failed")
-            uids=sorted({int(v) for v in data[0].split() if v.isdigit() and int(v)>last})
+            if hasattr(reader,"candidate_uids"):
+                matches=reader.candidate_uids(c,*query)
+            else:
+                status,data=c.uid("SEARCH",None,*query)
+                if status!="OK":raise RuntimeError("IMAP search failed")
+                matches={int(v) for v in data[0].split() if v.isdigit()}
+            uids=sorted(uid for uid in matches if uid>last)
             # For an initial historical scan, persist its lower bound only after
             # processing a UID; subsequent UIDs are always new arrivals.
             checked=queued=0
             for uid in uids[:batch]:
                 record=read_uid(reader,c,uid)
                 if record is not None:
-                    atomic_json(spool/f"{validity}-{uid}.json",record);queued+=1
+                    record["mail_source"]=mail_source
+                    atomic_json(spool/f"{mail_source}-{validity}-{uid}.json",record);queued+=1
                 last=uid;checked+=1
-                atomic_json(state_file,{"uidvalidity":validity,"last_uid":last,"start_date":start})
-            # With no messages on first scan, establish the mailbox high-water
-            # mark from UIDNEXT; never do this when a nonempty batch is pending.
-            if not uids and (not state or state["uidvalidity"]!=validity):
-                # Search all existing UIDs to avoid racing a new delivery after
-                # SINCE. Keeping zero is safe but might rescan old mail; instead
-                # use UIDNEXT observed when SELECT occurred (not after search).
-                atomic_json(state_file,{"uidvalidity":validity,"last_uid":max(0,initial_uidnext-1),"start_date":start})
+                atomic_json(state_file,{"mail_source":mail_source,"uidvalidity":validity,"last_uid":last,"start_date":start})
+            # After a complete server-side allowlist search, skip non-candidates
+            # only up to the UIDNEXT snapshot from SELECT. New arrivals remain eligible.
+            if len(uids)<=batch:
+                atomic_json(state_file,{"mail_source":mail_source,"uidvalidity":validity,"last_uid":max(last,initial_uidnext-1),"start_date":start})
             return {"checked":checked,"queued":queued,"remaining":max(0,len(uids)-batch)}
 
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--reader",required=True,type=Path,help="installed trusted read-only parser server.py")
+    parser.add_argument("--source",choices=("yandex","gmail"),default="yandex")
     parser.add_argument("--state",required=True,type=Path)
     parser.add_argument("--spool",required=True,type=Path)
     parser.add_argument("--start-date",help="inclusive first-run IMAP date; default today")
@@ -148,7 +154,7 @@ def main():
     spec=importlib.util.spec_from_file_location("private_receipt_reader",args.reader)
     reader=importlib.util.module_from_spec(spec);spec.loader.exec_module(reader)
     # The trusted parser obtains credentials from its own restricted environment.
-    print(json.dumps(poll(reader,args.state,args.spool,args.start_date,args.batch)))
+    print(json.dumps(poll(reader,args.state,args.spool,args.start_date,args.batch,args.source)))
 
 
 if __name__=="__main__":main()

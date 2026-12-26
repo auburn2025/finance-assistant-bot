@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly Gmail receipt poll
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=2min
+Unit=gmail-receipt-poll.service
+
+[Install]
+WantedBy=timers.target
