@@ -25,6 +25,13 @@ TABLES = {
 }
 
 METER_FIELDS=("id","utility","reading_date","value","unit")
+METER_OPTIONAL=("meter_key","provider","account_key","previous_value","consumption","method","source")
+BILL_FIELDS=(("id","INTEGER"),("utility","TEXT"),("provider","TEXT"),("account_key","TEXT"),
+    ("period","TEXT"),("received_date","TEXT"),("document_date","TEXT"),("due_date","TEXT"),
+    ("opening_debt_kopecks","INTEGER"),("charged_kopecks","INTEGER"),("paid_kopecks","INTEGER"),
+    ("closing_debt_kopecks","INTEGER"),("due_kopecks","INTEGER"),("penalty_kopecks","INTEGER"),
+    ("last_payment_date","TEXT"),("last_payment_kopecks","INTEGER"),("volume","TEXT"),
+    ("volume_unit","TEXT"),("volume_basis","TEXT"),("tariff","TEXT"),("source","TEXT"))
 
 
 def readonly(path):
@@ -53,6 +60,8 @@ def merchant_hint(comment):
         ("Яндекс Еда",("yandexeda","яндекседа","yandexfood","yandexeats")),
         ("Яндекс 360",("yandex360","яндекс360")),("Яндекс Плюс",("yandexplus","яндексплюс")),
         ("Ростелеком",("rostelecom","ростелеком")),("Газпром межрегионгаз",("межрегионгаз",)),
+        ("Астраханская энергосбытовая компания",("астраханскаяэнергосбытовая","астсбыт","astsbyt","энергосбыт","электроснабж")),
+        ("ЭкоЦентр",("экоцентр","ecocenter")),
     ):
         if any(a in n for a in aliases):return name
     if re.search(r"(?:yandex|яндекс)\d{0,8}360",n):return "Яндекс 360"
@@ -118,20 +127,39 @@ def export_snapshot(source,output,group=None):
         if "meter_readings" in present:
             fields={r[1] for r in src.execute("PRAGMA table_info(meter_readings)")}
             if set(METER_FIELDS)<=fields:
-                schema=(("id","INTEGER"),("utility","TEXT"),("reading_date","TEXT"),("value","TEXT"),("unit","TEXT"),("meter_key","TEXT"))
+                schema=(("id","INTEGER"),("utility","TEXT"),("reading_date","TEXT"),("value","TEXT"),("unit","TEXT"))+tuple((k,"TEXT") for k in METER_OPTIONAL)
                 create_table(dst,"meter_readings",schema)
-                key_sql="meter_key" if "meter_key" in fields else "NULL AS meter_key"
-                values=((r["id"],r["utility"],r["reading_date"],r["value"],r["unit"],redact(r["meter_key"]) if r["meter_key"] else None)
-                        for r in src.execute("SELECT id,utility,reading_date,CAST(value AS TEXT) AS value,unit,"+key_sql+" FROM meter_readings"))
+                keys=[k if k in fields else "NULL AS "+k for k in METER_OPTIONAL]
+                values=((r["id"],r["utility"],r["reading_date"],r["value"],r["unit"],*(redact(r[k]) if r[k] is not None else None for k in METER_OPTIONAL))
+                        for r in src.execute("SELECT id,utility,reading_date,CAST(value AS TEXT) AS value,unit,"+",".join(keys)+" FROM meter_readings"))
                 insert_rows(dst,"meter_readings",schema,values)
                 meters="available"
             else:
                 meters="unsupported_schema"
+        bills_status="not_recorded"
+        if "utility_bills" in present:
+            fields={r[1] for r in src.execute("PRAGMA table_info(utility_bills)")}
+            if {k for k,_ in BILL_FIELDS}<=fields:
+                schema=BILL_FIELDS+(("archived_pdf_count","INTEGER"),)
+                create_table(dst,"utility_bills",schema)
+                names=",".join("b."+k for k,_ in BILL_FIELDS)
+                # Only a count of archived originals is exported, never PDFs, hashes, mail IDs or filenames.
+                doc_count="(SELECT COUNT(*) FROM utility_bill_documents d WHERE d.bill_id=b.id)" if "utility_bill_documents" in present else "NULL"
+                insert_rows(dst,"utility_bills",schema,src.execute("SELECT "+names+","+doc_count+" FROM utility_bills b"))
+                bills_status="available"
+            else:bills_status="unsupported_schema"
+        if "utility_events" in present:
+            fields={r[1] for r in src.execute("PRAGMA table_info(utility_events)")}
+            if {"source","status"}<=fields:
+                schema=(("source","TEXT"),("status","TEXT"),("count","INTEGER"))
+                create_table(dst,"utility_import_summary",schema)
+                insert_rows(dst,"utility_import_summary",schema,src.execute("SELECT source,status,COUNT(*) FROM utility_events GROUP BY source,status"))
         schema_version=src.execute("SELECT value FROM app_meta WHERE key='schema_version'").fetchone() if "app_meta" in present else None
         dst.executemany("INSERT INTO snapshot_meta VALUES (?,?)",[
             ("generated_at_utc",dt.datetime.now(dt.timezone.utc).isoformat()),
             ("source_schema_version",str(schema_version[0]) if schema_version else "unknown"),
             ("meter_readings_status",meters),
+            ("utility_bills_status",bills_status),
         ])
         dst.execute("CREATE INDEX tx_date ON transactions(operation_date)")
         dst.execute("CREATE INDEX receipt_tx ON receipt_records(transaction_id)")

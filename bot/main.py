@@ -15,6 +15,7 @@ from bot.handlers import router
 from bot.menus import router as menu_router
 from bot.reminders import regular_payment_reminder_loop
 from bot.receipt_loop import receipt_import_loop
+from bot.utility_handlers import router as utility_router
 
 
 
@@ -51,6 +52,7 @@ async def main() -> None:
     dispatcher.include_router(expense_wizard_router)
     dispatcher.include_router(income_wizard_router)
     dispatcher.include_router(budget_wizard_router)
+    dispatcher.include_router(utility_router)
     dispatcher.include_router(router)
 
 
@@ -68,6 +70,8 @@ async def main() -> None:
             BotCommand(command="income_wizard", description="Добавить доход кнопками"),
             BotCommand(command="help", description="Помощь"),
             BotCommand(command="receipt_review", description="Чеки на проверку"),
+            BotCommand(command="utility_docs", description="PDF квитанций ЖКУ"),
+            BotCommand(command="utility_pdf", description="Получить PDF по номеру"),
         ]
     )
     await dispatcher.start_polling(bot)

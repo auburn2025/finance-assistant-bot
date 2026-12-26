@@ -56,13 +56,13 @@ def purchase_summary(start_date:str,end_date:str,group_by:Literal["category","su
 
 @MCP.tool(annotations=READ_ONLY)
 def utility_history(start_date:str,end_date:str)->dict:
-    """Детальная коммуналка: фактические расходы газа, электричества, воды, ТКО, пени и отдельно старые неразделённые ЖКУ. Показания только при наличии сохранённых записей."""
+    """Детальная коммуналка: фактические расходы газа, электричества, воды, ТКО, пени и отдельно старые неразделённые ЖКУ. Счета поставщиков, начисления, тарифы, сальдо на дату квитанции и фактические показания; не дублирует платежи."""
     with database() as c:return analytics.utility_history(c,start_date,end_date)
 
 
 @MCP.tool(annotations=READ_ONLY)
 def meter_readings(start_date:str,end_date:str,utility:str|None=None,limit:int=50,offset:int=0)->dict:
-    """Фактически сохранённые показания счётчиков с датой, единицей и ключом счётчика; если в БД нет таблицы, явно возвращает not_recorded. Ничего не рассчитывает по сумме оплаты."""
+    """Фактически сохранённые показания счётчиков с датой, единицей, источником, способом передачи и потреблением между показаниями; если в БД нет таблицы, явно возвращает not_recorded. Ничего не рассчитывает по сумме оплаты."""
     with database() as c:return analytics.meter_readings(c,start_date,end_date,utility,limit,offset)
 
 

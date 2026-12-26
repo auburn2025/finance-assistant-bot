@@ -730,3 +730,7 @@ systemctl start gmail-receipt-poll.service
 ### Финансовый MCP
 
 [Отдельный read-only MCP для аналитики расходов, товаров, услуг и коммуналки](finance_mcp/README.md).
+
+### Учёт коммунальных услуг
+
+[Квитанции, начисления, показания и хранение PDF](receipts/README-utilities.md).

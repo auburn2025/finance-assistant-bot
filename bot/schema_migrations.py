@@ -4,11 +4,12 @@ from contextlib import closing
 
 from bot.database import get_connection, init_db
 from bot.receipt_importer import migrate_receipts
+from bot.utility_importer import migrate_utilities
 
-SCHEMA_VERSION = "9"
+SCHEMA_VERSION = "10"
 
 
-def migrate_to_schema_9() -> None:
+def migrate_to_schema_10() -> None:
     init_db()
 
     with closing(get_connection()) as connection, connection:
@@ -43,6 +44,7 @@ def migrate_to_schema_9() -> None:
               total_amount REAL NOT NULL DEFAULT 0, imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )""")
         migrate_receipts(connection)
+        migrate_utilities(connection)
         connection.execute(
             """
             INSERT INTO app_meta (key, value)
@@ -58,4 +60,4 @@ def migrate_to_schema_9() -> None:
 
 
 # совместимость со старым импортом
-migrate_to_schema_7 = migrate_to_schema_8 = migrate_to_schema_9
+migrate_to_schema_7 = migrate_to_schema_8 = migrate_to_schema_9 = migrate_to_schema_10

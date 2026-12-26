@@ -1,0 +1,24 @@
+[Unit]
+Description=Read-only utility bills and meter readings poll (Yandex and Gmail)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/yandex-receipts-mcp
+User=yandex-mcp
+Group=yandex-mcp
+UMask=0077
+Environment=TZ=Europe/Moscow
+Environment=YANDEX_RECEIPTS_CREDENTIALS=/var/lib/yandex-receipts-mcp/credentials.json
+ExecStart=/opt/yandex-receipts-mcp/.venv/bin/python -B /opt/finance-assistant-bot/receipts/poll_utilities.py --reader /opt/yandex-receipts-mcp/server.py --source yandex --state /var/lib/yandex-receipts-mcp/poll/utility-yandex.json --spool /var/lib/yandex-receipts-mcp/spool/utilities --salt /var/lib/yandex-receipts-mcp/poll/utility-identity-salt --start-date 2026-01-01
+ExecStart=/opt/yandex-receipts-mcp/.venv/bin/python -B /opt/finance-assistant-bot/receipts/poll_utilities.py --reader /opt/yandex-receipts-mcp/server.py --source gmail --state /var/lib/yandex-receipts-mcp/poll/utility-gmail.json --spool /var/lib/yandex-receipts-mcp/spool/utilities --salt /var/lib/yandex-receipts-mcp/poll/utility-identity-salt --start-date 2026-01-01
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/yandex-receipts-mcp/poll /var/lib/yandex-receipts-mcp/spool
+Nice=10
+MemoryMax=512M
+TasksMax=32
+TimeoutStartSec=25min

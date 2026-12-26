@@ -254,7 +254,7 @@ def item_summary(c,start,end,group_by="category",category=None,subcategory=None,
        "note":"Product grouping uses normalized printed label and unit; different spellings or package sizes are not assumed to be the same SKU."}
 
 
-UTILITIES={"Газ отдельно":"Газ","Электроэнергия":"Электроэнергия","Вода и водоотведение":"Вода и водоотведение","Вывоз мусора":"ТКО","Коммунальные услуги: свет, вода, мусор":"Неразделённые ЖКУ"}
+UTILITIES={"Газ отдельно":"Газ","Электроэнергия":"Электроэнергия","Вода и водоотведение":"Вода и водоотведение","Вывоз мусора":"ТКО","Коммунальные услуги: свет, вода, мусор":"Неразделённые ЖКУ","Интернет":"Интернет (учтённые оплаты)"}
 
 
 def meter_readings(c,start,end,utility=None,limit=50,offset=0):
@@ -263,13 +263,97 @@ def meter_readings(c,start,end,utility=None,limit=50,offset=0):
     if status!="available":
         return {"available":False,"status":status,"readings":[],"note":"No supported meter readings table is present. A reminder to submit readings is not a measured reading."}
     date=iso("reading_date")
-    query=f"SELECT id,utility,{date} AS reading_date,value,unit,meter_key FROM meter_readings WHERE {date} BETWEEN ? AND ?"
-    params=[start,end]
+    fields={r[1] for r in c.execute("PRAGMA table_info(meter_readings)")}
+    optional=("provider","account_key","previous_value","consumption","method","source")
+    query=f"SELECT id,utility,{date} AS reading_date,value,unit,meter_key,"+",".join(k if k in fields else "NULL AS "+k for k in optional)+f" FROM meter_readings WHERE {date} <= ?"
+    params=[end]
     if utility is not None and (not isinstance(utility,str) or len(utility)>100):raise ValueError("invalid utility filter")
     if utility is not None:query+=" AND utility=?";params.append(utility)
     all_rows=[dict(r) for r in c.execute(query+" ORDER BY reading_date,id",params)]
-    return {"available":True,"status":"available","count":len(all_rows),"readings":all_rows[offset:offset+limit],
-            "next_offset":offset+limit if offset+limit<len(all_rows) else None}
+    same_day=Counter((r["meter_key"],r["reading_date"]) for r in all_rows if r["meter_key"])
+    last={};selected=[]
+    for r in all_rows:
+        key=r["meter_key"];prev=last.get(key) if key else None
+        conflict=bool(key and same_day[(key,r["reading_date"])]>1)
+        value=Decimal(r["value"])
+        r["previous_recorded_date"]=prev["reading_date"] if prev else None
+        r["consumption_since_previous_recorded_reading"]=None
+        r["reading_status"]="conflicting_same_day" if conflict else "recorded"
+        # Submitted/control readings are real; no invented dates, no monthly interpolation.
+        if prev and not conflict and prev["reading_status"]=="recorded" and r["method"]!="installation":
+            delta=value-Decimal(prev["value"])
+            if delta>=0:
+                if r["previous_value"] is not None and Decimal(r["previous_value"])!=Decimal(prev["value"]):
+                    r["reading_status"]="reported_previous_mismatch"
+                else:r["consumption_since_previous_recorded_reading"]=format(delta,"f")
+            else:r["reading_status"]="decreased_reading_review"
+        if key:last[key]=r
+        if start<=r["reading_date"]<=end:
+            # Expose opaque aliases, never account/serial numbers.
+            copy=dict(r)
+            if copy.get("account_key"):copy["account_key"]=copy["account_key"][:12]
+            if copy.get("meter_key") and re.fullmatch(r"[a-f0-9]{64}",copy["meter_key"]):copy["meter_key"]=copy["meter_key"][:12]
+            selected.append(copy)
+    return {"available":True,"status":"available","count":len(selected),"readings":selected[offset:offset+limit],
+            "next_offset":offset+limit if offset+limit<len(selected) else None,
+            "note":"Consumption between actual dated readings is not monthly billed consumption; reported previous values without dates remain undated."}
+
+
+def bill_view(c,row):
+    r=dict(row)
+    for k in list(r):
+        if k.endswith("_kopecks"):
+            v=r.pop(k);r[k.removesuffix("_kopecks")+"_rub"]=rub(v) if v is not None else None
+    r["due_including_penalty_rub"]=rub(row["due_kopecks"]+row["penalty_kopecks"]) if row["penalty_kopecks"] is not None else None
+    r["account_key"]=r["account_key"][:12]
+    r["document_date_after_mail"]=bool(r["document_date"] and r["document_date"]>r["received_date"])
+    r["payment_link_status"]="no_dated_payment_in_bill"
+    r["ledger_payment_candidate_id"]=None
+    if row["last_payment_date"] and row["last_payment_kopecks"] is not None:
+        # Exact provider/date/amount only, not a match by category. Still a candidate:
+        # bank/fiscal records may not identify the provider's personal account.
+        q=ledger(c,row["last_payment_date"],row["last_payment_date"])
+        exact=[x for x in q if x["type"]=="expense" and cents(x["amount"])==row["last_payment_kopecks"]]
+        candidates=[x for x in exact if x["merchant_hint"]==row["provider"]]
+        category_candidates={"Электроэнергия":{"Электроэнергия","Коммунальные услуги: свет, вода, мусор"},
+                             "ТКО":{"Вывоз мусора","Коммунальные услуги: свет, вода, мусор"},
+                             "Газ":{"Газ отдельно"},"Вода":{"Вода и водоотведение","Коммунальные услуги: свет, вода, мусор"}}
+        if len(candidates)==1:
+            r["payment_link_status"]="unique_candidate";r["ledger_payment_candidate_id"]=candidates[0]["id"]
+        elif candidates:r["payment_link_status"]="ambiguous_candidates"
+        else:
+            # Provider-confirmed last-payment amount/date may identify a legacy
+            # mixed ЖКУ ledger row, but still requires confirmation before recategorizing.
+            compatible=[x for x in exact if x["merchant_hint"] is None and x["category"] in category_candidates.get(row["utility"],set())]
+            r["payment_link_status"]="unique_category_candidate" if len(compatible)==1 else "ambiguous_candidates" if compatible else "not_matched"
+            if len(compatible)==1:r["ledger_payment_candidate_id"]=compatible[0]["id"]
+    return r
+
+
+def utility_bills(c,start,end):
+    status=metadata(c).get("utility_bills_status","not_recorded")
+    if not has_table(c,"utility_bills"):
+        return {"status":status,"bill_count":0,"bills":[],"latest_reported_balances":[]}
+    all_bills=[dict(r) for r in c.execute("SELECT * FROM utility_bills WHERE period<=? ORDER BY period,COALESCE(document_date,received_date),received_date,id",(end[:7],))]
+    selected=[r for r in all_bills if start[:7]<=r["period"]<=end[:7]]
+    latest={}
+    for r in all_bills:
+        # Latest statement known by end date. Do not subtract unallocated later payments.
+        if r["received_date"]>end:continue
+        k=(r["provider"],r["account_key"],r["utility"]); rank=(r["period"],r["document_date"] or r["received_date"],r["received_date"])
+        if k not in latest or rank>latest[k][0]:latest[k]=(rank,[r])
+        elif rank==latest[k][0]:latest[k][1].append(r)
+    balances=[]
+    for k,(_,versions) in latest.items():
+        if len(versions)>1:
+            balances.append({"provider":k[0],"utility":k[2],"account_key":k[1][:12],"status":"ambiguous_revision",
+                             "period":versions[0]["period"],"due_rub":None})
+        else:
+            b=bill_view(c,versions[0]);b["status"]="provider_reported_statement_not_live_balance";balances.append(b)
+    events=[dict(x) for x in c.execute("SELECT source,status,count FROM utility_import_summary")] if has_table(c,"utility_import_summary") else []
+    return {"status":"available","bill_count":len(selected),"bills":[bill_view(c,r) for r in selected[-100:]],
+            "latest_reported_balances":balances,"import_summary":events,"older_bills_omitted":max(0,len(selected)-100),
+            "note":"Bills are obligations, not expenses. Balances are provider-reported at the statement, not current debts; later ledger payments may be unallocated. Positive debt, negative credit, null unknown. No payment is created from a bill."}
 
 
 def utility_history(c,start,end):
@@ -285,6 +369,7 @@ def utility_history(c,start,end):
     return {"period":{"start":start,"end":end},"ledger_utility_expenses":[{"month":k[0],"utility":k[1],"amount_rub":rub(v[0]),"expenses":v[1]} for k,v in sorted(g.items())],
        "receipt_utility_lines":[{"month":k[0],"service":k[1],"printed_amount_rub":rub(v[0]),"item_rows":v[1]} for k,v in sorted(d.items())],
        "meter_readings":meter_readings(c,start,end,limit=30),
+       "provider_bills":utility_bills(c,start,end),
        "reminders":[dict(r) for r in c.execute("SELECT title,day_of_month FROM regular_payments WHERE is_active=1 AND (title LIKE '%показан%' OR title LIKE '%коммунальн%')")],
        "note":"Ledger and receipt subtotals are two views of the same expenses, not additive. Mixed old utility payments are not guessed or split."}
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly utilities mail poll, offset from fiscal receipt poll
+
+[Timer]
+OnCalendar=*-*-* *:20:00
+Persistent=true
+RandomizedDelaySec=1min
+Unit=utility-mail-poll.service
+
+[Install]
+WantedBy=timers.target
