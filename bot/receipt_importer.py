@@ -24,6 +24,8 @@ MERCHANTS = {
     "Яндекс Плюс": ("Цифровые сервисы", ("яндексплюс", "yandexplus")),
     "Ростелеком": ("Интернет", ("ростелеком", "rostelecom", "rt.ru")),
     "Газпром межрегионгаз": ("Газ отдельно", ("межрегионгаз", "mezhregiongaz")),
+    "Электроэнергия": ("Электроэнергия", ("электроэнергия", "электроснабжение", "энергосбыт")),
+    "Вода": ("Вода и водоотведение", ("водоснабжение", "водоотведение", "водоканал")),
 }
 CAP = 2 * 1024 * 1024
 EVENT_RE = re.compile(r"[A-Za-z0-9._-]{1,100}")
@@ -45,7 +47,8 @@ def migrate_receipts(c):
       transaction_ids TEXT NOT NULL, detail TEXT NOT NULL,
       PRIMARY KEY(import_id,ordinal))""")
     c.execute("CREATE INDEX IF NOT EXISTS receipt_transaction_idx ON receipt_records(transaction_id)")
-    c.execute("INSERT INTO categories(name) SELECT 'Кафе / фастфуд' WHERE NOT EXISTS(SELECT 1 FROM categories WHERE name='Кафе / фастфуд')")
+    for category in ("Кафе / фастфуд","Электроэнергия","Вода и водоотведение"):
+        c.execute("INSERT INTO categories(name) SELECT ? WHERE NOT EXISTS(SELECT 1 FROM categories WHERE name=?)",(category,category))
 
 
 def kopecks(value, *, positive=False):
@@ -67,6 +70,11 @@ def merchant_config(store):
         return None
     if store.startswith("Газпром межрегионгаз") and (store=="Газпром межрегионгаз" or store.startswith("Газпром межрегионгаз ")):
         return MERCHANTS["Газпром межрегионгаз"]
+    # Only explicit utility merchants/service names, never a generic ЖКУ aggregator.
+    if any(normalized(x) in normalized(store) for x in MERCHANTS["Электроэнергия"][1]):
+        return MERCHANTS["Электроэнергия"]
+    if any(normalized(x) in normalized(store) for x in MERCHANTS["Вода"][1]):
+        return MERCHANTS["Вода"]
     return MERCHANTS.get(store)
 
 
@@ -111,6 +119,18 @@ def validate(r):
         items.append({"line_number":i,"name":name,"unit":unit,"quantity":qty,"unit_price":item["unit_price"],"line_total":item["line_total"]})
     if sum(kopecks(x["line_total"]) for x in items)!=amount:
         raise ValueError("sum_mismatch")
+    if merchant_config(store)[0] in {"Газ отдельно","Электроэнергия","Вода и водоотведение"}:
+        utilities=set()
+        for item in items:
+            text=normalized(item["name"])
+            for category, terms in (
+                ("Газ отдельно",("газоснабжение","природныйгаз")),
+                ("Электроэнергия",("электроэнергия","электроснабжение")),
+                ("Вода и водоотведение",("водоснабжение","водоотведение","холоднаявода","горячаявода")),
+            ):
+                if any(term in text for term in terms):utilities.add(category)
+        if utilities and utilities!={merchant_config(store)[0]}:
+            raise ValueError("mixed_utility_receipt")
     paid=r.get("payment_confirmed") is True
     payload={"store":store,"receipt_date_local":date.isoformat(),"receipt_time_local":stamp.isoformat(),
              "currency":"RUB","type":typ,"fiscal":dict(zip(("fn","fd","fpd"),key)),
@@ -226,7 +246,7 @@ def import_batch(c, records):
             target=strong[0]
             for eid,key,r,amount in group:
                 record(c,key,r,amount,"matched",target["id"],target["import_id"])
-                event(c,eid,"matched",f"{store}: {r['total']} ₽; сопоставлено с расходом #{target['id']}")
+                event(c,eid,"matched",f"{r['receipt_date_local']} | {store} | {merchant_config(store)[0]} | {r['total']} ₽; сопоставлено с расходом #{target['id']}")
                 result["matched"]+=1
             continue
         for eid,key,r,amount in group:
@@ -238,7 +258,7 @@ def import_batch(c, records):
             else:
                 tid=new_expense(c,r,amount); bank_id=None; status="imported" if tid else "review"
             record(c,key,r,amount,status,tid,bank_id)
-            event(c,eid,status,f"{store}: {r['total']} ₽; "+(f"расход #{tid}" if tid else "требуется проверка"))
+            event(c,eid,status,f"{r['receipt_date_local']} | {store} | {merchant_config(store)[0]} | {r['total']} ₽; "+(f"расход #{tid}" if tid else "требуется проверка"))
             result[status]+=1
     return dict(result)
 

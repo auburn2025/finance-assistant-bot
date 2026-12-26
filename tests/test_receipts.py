@@ -77,6 +77,18 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(tuple(self.total()),(2,240.0))
         self.assertEqual(self.c.execute("SELECT count(*) FROM receipt_records WHERE status='review'").fetchone()[0],3)
 
+    def test_utility_categories(self):
+        for i,store in enumerate(("Газпром межрегионгаз Тест","Электроэнергия","Водоканал"),1):
+            self.assertEqual(ri.import_batch(self.c,[(f"utility-{i}",receipt(str(i),store))]),{"imported":1})
+        categories=[r[0] for r in self.c.execute("SELECT c.name FROM transactions t JOIN categories c ON c.id=t.category_id ORDER BY t.id")]
+        self.assertEqual(categories,["Газ отдельно","Электроэнергия","Вода и водоотведение"])
+        mixed=receipt("10","Водоканал")
+        mixed["items"][0]["name"]="Электроэнергия и водоснабжение"
+        self.assertEqual(ri.import_batch(self.c,[("mixed",mixed)]),{"review":1})
+        self.c.commit()
+        self.assertEqual(database.classify_text("Газпром АЗС"),"Автомобиль / бензин")
+        self.assertEqual(database.classify_text("Оплата водоснабжения Водоканал"),"Вода и водоотведение")
+
     def test_bad_item_bill_and_conflict(self):
         bad=receipt();bad["items"][0]["line_total"]="1.00"
         out=ri.import_batch(self.c,[("bad",bad),("bill",{"detail_status":"bill_not_payment"}),("new",receipt("2")),("conflict",receipt("2",amount="121.00"))])
