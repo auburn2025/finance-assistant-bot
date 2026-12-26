@@ -49,6 +49,7 @@ def export_transactions_csv(
             t.comment,
             CASE
                 WHEN si.statement_type IS NOT NULL THEN si.statement_type
+                WHEN EXISTS(SELECT 1 FROM receipt_records rr WHERE rr.transaction_id=t.id) THEN 'receipt'
                 ELSE 'manual'
             END AS source,
             COALESCE(si.statement_type, '') AS statement_type,

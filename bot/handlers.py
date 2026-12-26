@@ -983,7 +983,9 @@ async def cmd_pdf_import(message: Message) -> None:
         f"Тип выписки: {result.get('statement_type', 'unknown')}\n"
         f"Файл: {result['file_name']}\n"
         f"Добавлено расходов: {result['imported_count']}\n"
-        f"Сумма: {format_money(total)}"
+        f"Сумма: {format_money(total)}\n"
+        f"Сопоставлено с чеками: {result.get('matched_receipts', 0)}\n"
+        f"На проверку: {result.get('receipt_review_count', 0)}"
     )
 
     warning = build_budget_import_warning_text()
@@ -1259,6 +1261,29 @@ async def cmd_dashboard(message: Message) -> None:
         ),
     )
 
+@router.message(Command("receipt_review"))
+async def cmd_receipt_review(message: Message) -> None:
+    from bot.receipt_importer import review_list
+    from bot.config import load_settings
+    # Receipt notifications/review are available only to the owner's configured chat.
+    if message.chat.id != load_settings().notify_chat_id:
+        return
+    rows = review_list()
+    await message.answer(("Чеки и операции на проверку:\n" + "\n".join(rows))[:3900] if rows else "Чеков на проверку нет.")
+
+@router.message(Command("receipt_review_done"))
+async def cmd_receipt_review_done(message: Message) -> None:
+    from bot.receipt_importer import mark_review_done
+    from bot.config import load_settings
+    if message.chat.id != load_settings().notify_chat_id:
+        return
+    parts=(message.text or "").split(maxsplit=1)
+    if len(parts)!=2:
+        await message.answer("После ручной сверки: /receipt_review_done <идентификатор>")
+        return
+    await message.answer("Проверка отмечена завершённой; расходы не изменены." if mark_review_done(parts[1].strip()) else "Открытая проверка не найдена.")
+
+
 @router.message()
 async def log_message(message: Message) -> None:
     user_id = message.from_user.id if message.from_user else None
@@ -1266,5 +1291,3 @@ async def log_message(message: Message) -> None:
     text = message.text or ""
 
     logging.info("Incoming message: user_id=%s chat_id=%s text=%r", user_id, chat_id, text)
-
-

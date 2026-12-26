@@ -4,6 +4,7 @@ from pathlib import Path
 
 from bot.bank_statement_parser import detect_statement_type, parse_statement_text
 from bot.database import get_connection
+from bot.receipt_importer import migrate_receipts, reconcile_bank, rollback_bank_receipts
 from bot.file_storage import UPLOADS_DIR
 from bot.pdf_parser import extract_text_from_pdf, get_latest_pdf
 
@@ -26,6 +27,8 @@ def import_latest_pdf_expenses() -> dict[str, object]:
     expense_operations = [operation for operation in operations if operation.is_expense]
 
     with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        migrate_receipts(connection)
         existing = connection.execute(
             "SELECT id FROM statement_imports WHERE file_name = ?",
             (pdf_path.name,),
@@ -40,7 +43,8 @@ def import_latest_pdf_expenses() -> dict[str, object]:
                 "total_amount": 0.0,
             }
 
-        total_amount = sum(operation.amount for operation in expense_operations)
+        total_amount = 0.0
+        imported_count = matched_count = review_count = 0
 
         cursor = connection.execute(
             """
@@ -52,11 +56,18 @@ def import_latest_pdf_expenses() -> dict[str, object]:
             )
             VALUES (?, ?, ?, ?)
             """,
-            (pdf_path.name, statement_type, len(expense_operations), total_amount),
+            (pdf_path.name, statement_type, 0, 0),
         )
         import_id = int(cursor.lastrowid)
 
-        for operation in expense_operations:
+        for ordinal, operation in enumerate(expense_operations, 1):
+            reconciliation = reconcile_bank(connection, import_id, ordinal, operation)
+            if reconciliation == "matched":
+                matched_count += 1
+                continue
+            if reconciliation == "review":
+                review_count += 1
+                continue
             category_row = connection.execute(
                 """
                 SELECT id
@@ -91,13 +102,20 @@ def import_latest_pdf_expenses() -> dict[str, object]:
                 ),
             )
 
+            imported_count += 1
+            total_amount += operation.amount
+
+        connection.execute("UPDATE statement_imports SET imported_count=?,total_amount=? WHERE id=?",
+                           (imported_count, total_amount, import_id))
         connection.commit()
 
     return {
         "file_name": pdf_path.name,
         "statement_type": statement_type,
         "already_imported": False,
-        "imported_count": len(expense_operations),
+        "imported_count": imported_count,
+        "matched_receipts": matched_count,
+        "receipt_review_count": review_count,
         "total_amount": total_amount,
     }
 
@@ -134,6 +152,8 @@ def list_import_markers() -> list[dict[str, str]]:
 
 def rollback_latest_pdf_import() -> dict[str, object]:
     with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        migrate_receipts(connection)
         latest = connection.execute(
             """
             SELECT
@@ -158,6 +178,7 @@ def rollback_latest_pdf_import() -> dict[str, object]:
 
         import_id = int(latest["id"])
 
+        rollback_bank_receipts(connection, import_id)
         cursor = connection.execute(
             "DELETE FROM transactions WHERE import_id = ?",
             (import_id,),

@@ -519,7 +519,9 @@ async def cb_statement_import(callback: CallbackQuery) -> None:
             f"Тип выписки: {result.get('statement_type', 'unknown')}\n"
             f"Файл: {result['file_name']}\n"
             f"Добавлено расходов: {result['imported_count']}\n"
-            f"Сумма: {format_money(float(result['total_amount']))}"
+            f"Сумма: {format_money(float(result['total_amount']))}\n"
+            f"Сопоставлено с чеками: {result.get('matched_receipts', 0)}\n"
+            f"На проверку: {result.get('receipt_review_count', 0)}"
         )
 
         warning = build_budget_import_warning_text()

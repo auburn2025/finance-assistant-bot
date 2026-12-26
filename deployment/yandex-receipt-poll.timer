@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly Yandex receipt poll
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=2min
+Unit=yandex-receipt-poll.service
+
+[Install]
+WantedBy=timers.target

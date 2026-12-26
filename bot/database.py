@@ -639,7 +639,7 @@ def get_month_report(year: int, month: int) -> dict[str, object]:
         by_source = connection.execute(
             """
             SELECT
-                COALESCE(si.statement_type, 'manual') AS source,
+                COALESCE(si.statement_type, CASE WHEN EXISTS(SELECT 1 FROM receipt_records rr WHERE rr.transaction_id=t.id) THEN 'receipt' ELSE 'manual' END) AS source,
                 COALESCE(SUM(t.amount), 0) AS total
             FROM transactions t
             LEFT JOIN statement_imports si ON si.id = t.import_id
@@ -804,6 +804,9 @@ def delete_transaction(transaction_id: int) -> bool:
     init_db()
 
     with get_connection() as connection:
+        # Keep the fiscal deduplication key after intentional deletion.
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE name='receipt_records'").fetchone():
+            connection.execute("UPDATE receipt_records SET status='deleted',transaction_id=NULL,bank_import_id=NULL WHERE transaction_id=?",(transaction_id,))
         cursor = connection.execute(
             """
             DELETE FROM transactions

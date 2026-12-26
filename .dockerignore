@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+credentials.json
+token.json
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+*.zip
+.venv/
+venv/
+**/__pycache__/
+**/*.pyc

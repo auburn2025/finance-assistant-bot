@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 
 from aiogram import Bot, Dispatcher
 from aiogram.types import BotCommand
@@ -13,6 +14,7 @@ from bot.schema_migrations import migrate_to_schema_7
 from bot.handlers import router
 from bot.menus import router as menu_router
 from bot.reminders import regular_payment_reminder_loop
+from bot.receipt_loop import receipt_import_loop
 
 
 
@@ -41,6 +43,10 @@ async def main() -> None:
         )
     )
 
+    spool = os.getenv('RECEIPT_SPOOL_DIR')
+    if spool:
+        asyncio.create_task(receipt_import_loop(bot, settings.notify_chat_id, spool))
+
     dispatcher.include_router(menu_router)
     dispatcher.include_router(expense_wizard_router)
     dispatcher.include_router(income_wizard_router)
@@ -61,6 +67,7 @@ async def main() -> None:
             BotCommand(command="expense_wizard", description="Добавить расход кнопками"),
             BotCommand(command="income_wizard", description="Добавить доход кнопками"),
             BotCommand(command="help", description="Помощь"),
+            BotCommand(command="receipt_review", description="Чеки на проверку"),
         ]
     )
     await dispatcher.start_polling(bot)

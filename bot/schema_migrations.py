@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+from contextlib import closing
+
 from bot.database import get_connection, init_db
+from bot.receipt_importer import migrate_receipts
 
-SCHEMA_VERSION = "8"
+SCHEMA_VERSION = "9"
 
 
-def migrate_to_schema_8() -> None:
+def migrate_to_schema_9() -> None:
     init_db()
 
-    with get_connection() as connection:
+    with closing(get_connection()) as connection, connection:
         columns = connection.execute("PRAGMA table_info(transactions)").fetchall()
         column_names = {row["name"] for row in columns}
 
@@ -33,6 +36,13 @@ def migrate_to_schema_8() -> None:
             """
 )
 
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS statement_imports (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, file_name TEXT NOT NULL UNIQUE,
+              statement_type TEXT NOT NULL DEFAULT 'unknown', imported_count INTEGER NOT NULL DEFAULT 0,
+              total_amount REAL NOT NULL DEFAULT 0, imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )""")
+        migrate_receipts(connection)
         connection.execute(
             """
             INSERT INTO app_meta (key, value)
@@ -48,4 +58,4 @@ def migrate_to_schema_8() -> None:
 
 
 # совместимость со старым импортом
-migrate_to_schema_7 = migrate_to_schema_8
+migrate_to_schema_7 = migrate_to_schema_8 = migrate_to_schema_9

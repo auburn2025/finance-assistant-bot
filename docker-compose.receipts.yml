@@ -1,0 +1,11 @@
+services:
+  finance-assistant-bot:
+    environment:
+      RECEIPT_SPOOL_DIR: /app/receipt-spool
+    volumes:
+      - type: bind
+        source: /var/lib/yandex-receipts-mcp/spool
+        target: /app/receipt-spool
+        read_only: true
+        bind:
+          create_host_path: false
